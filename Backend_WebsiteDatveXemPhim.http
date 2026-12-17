@@ -1,0 +1,6 @@
+@Backend_WebsiteDatveXemPhim_HostAddress = http://localhost:5245
+
+GET {{Backend_WebsiteDatveXemPhim_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
