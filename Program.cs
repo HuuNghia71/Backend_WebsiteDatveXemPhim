@@ -1,7 +1,13 @@
+using Backend_WebsiteDatveXemPhim._02_Services._01_Interface;
+using Backend_WebsiteDatveXemPhim._02_Services._02_Implementation;
+using Backend_WebsiteDatveXemPhim._03_Repositories._01_Interface;
+using Backend_WebsiteDatveXemPhim._03_Repositories._02_Implementation;
+using Backend_WebsiteDatveXemPhim._06_Data;
 using Backend_WebsiteDatveXemPhim.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -36,17 +42,47 @@ builder.Services.AddAuthentication(options =>
 builder.Services.AddAuthorization();
 
 // ================= Repository =================
-// Đăng ký Repository khi tạo trong 03_Repositories:
-// builder.Services.AddScoped<IPhimRepository, PhimRepository>();
+builder.Services.AddScoped<ITaiKhoanRepository, TaiKhoanRepository>();
 
 // ================= Service =================
-// Đăng ký Service khi tạo trong 02_Services:
-// builder.Services.AddScoped<IPhimService, PhimService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
 
 // ================= Controller & Swagger =================
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "Website Đặt Vé Xem Phim API",
+        Version = "v1"
+    });
+
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = ParameterLocation.Header,
+        Description = "Nhập JWT token (chỉ cần dán token, Swagger tự thêm tiền tố Bearer)."
+    });
+
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "Bearer"
+                }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
 
 // ================= External =================
 // Đăng ký HttpClient cho dịch vụ bên ngoài (nếu có):
@@ -73,6 +109,9 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+// ================= Seed dữ liệu mặc định (Tài khoản Admin) =================
+await DbSeeder.SeedAdminAsync(app.Services);
 
 if (app.Environment.IsDevelopment())
 {
