@@ -14,17 +14,37 @@ public class PhimService : IPhimService
         _phimRepository = phimRepository;
     }
 
-    public async Task<List<PhimDto>> GetAllAsync(
+    public async Task<PagedPhimResultDto> GetPagedAsync(
         string? search = null,
         string? trangThai = null,
-        int? theLoaiId = null)
+        int? theLoaiId = null,
+        int page = 1,
+        int pageSize = 9)
     {
         var normalizedStatus = string.IsNullOrWhiteSpace(trangThai)
             ? null
             : NormalizeTrangThai(trangThai);
 
-        var movies = await _phimRepository.GetAllWithDetailsAsync(search, normalizedStatus, theLoaiId);
-        return movies.Select(MapToDto).ToList();
+        var safePageSize = pageSize <= 0 ? 9 : Math.Min(pageSize, 100);
+        var (items, totalCount, totalAllCount) = await _phimRepository.GetPagedWithDetailsAsync(
+            search,
+            normalizedStatus,
+            theLoaiId,
+            page,
+            safePageSize);
+
+        var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)safePageSize));
+        var safePage = Math.Clamp(page, 1, totalPages);
+
+        return new PagedPhimResultDto
+        {
+            Items = items.Select(MapToDto).ToList(),
+            Page = safePage,
+            PageSize = safePageSize,
+            TotalCount = totalCount,
+            TotalPages = totalPages,
+            TotalAllCount = totalAllCount
+        };
     }
 
     public async Task<PhimDto?> GetByIdAsync(int id)

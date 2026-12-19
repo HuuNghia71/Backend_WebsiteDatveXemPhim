@@ -20,11 +20,13 @@ public class PhimController : ControllerBase
     public async Task<IActionResult> GetAll(
         [FromQuery] string? search,
         [FromQuery] string? trangThai,
-        [FromQuery] int? theLoaiId)
+        [FromQuery] int? theLoaiId,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 9)
     {
         try
         {
-            var data = await _phimService.GetAllAsync(search, trangThai, theLoaiId);
+            var data = await _phimService.GetPagedAsync(search, trangThai, theLoaiId, page, pageSize);
             return Ok(data);
         }
         catch (ArgumentException ex)

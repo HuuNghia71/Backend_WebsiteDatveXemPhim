@@ -13,11 +13,15 @@ public class PhimRepository : IPhimRepository
         _context = context;
     }
 
-    public async Task<List<Phim>> GetAllWithDetailsAsync(
+    public async Task<(List<Phim> Items, int TotalCount, int TotalAllCount)> GetPagedWithDetailsAsync(
         string? search = null,
         string? trangThai = null,
-        int? theLoaiId = null)
+        int? theLoaiId = null,
+        int page = 1,
+        int pageSize = 9)
     {
+        var totalAllCount = await _context.Phims.CountAsync();
+
         var query = _context.Phims
             .Include(p => p.TheLoais)
             .Include(p => p.DanhGia)
@@ -44,9 +48,19 @@ public class PhimRepository : IPhimRepository
                 p.TheLoais.Any(t => t.TenTheLoai.ToLower().Contains(kw)));
         }
 
-        return await query
+        var totalCount = await query.CountAsync();
+
+        var safePageSize = pageSize <= 0 ? 9 : Math.Min(pageSize, 100);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)safePageSize));
+        var safePage = Math.Clamp(page, 1, totalPages);
+
+        var items = await query
             .OrderByDescending(p => p.PhimId)
+            .Skip((safePage - 1) * safePageSize)
+            .Take(safePageSize)
             .ToListAsync();
+
+        return (items, totalCount, totalAllCount);
     }
 
     public async Task<Phim?> GetByIdWithDetailsAsync(int id)

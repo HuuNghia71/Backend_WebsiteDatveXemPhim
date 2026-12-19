@@ -4,7 +4,12 @@ namespace Backend_WebsiteDatveXemPhim._02_Services._01_Interface;
 
 public interface IPhimService
 {
-    Task<List<PhimDto>> GetAllAsync(string? search = null, string? trangThai = null, int? theLoaiId = null);
+    Task<PagedPhimResultDto> GetPagedAsync(
+        string? search = null,
+        string? trangThai = null,
+        int? theLoaiId = null,
+        int page = 1,
+        int pageSize = 9);
     Task<PhimDto?> GetByIdAsync(int id);
     Task<PhimSuatChieuTheoNgayDto> GetSuatChieusByDateAsync(int phimId, DateOnly? ngay = null);
     Task<List<PhimDanhGiaDto>> GetDanhGiasAsync(int phimId);
