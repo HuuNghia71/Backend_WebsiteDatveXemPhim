@@ -43,9 +43,11 @@ builder.Services.AddAuthorization();
 
 // ================= Repository =================
 builder.Services.AddScoped<ITaiKhoanRepository, TaiKhoanRepository>();
+builder.Services.AddScoped<ITheLoaiRepository, TheLoaiRepository>();
 
 // ================= Service =================
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<ITheLoaiService, TheLoaiService>();
 
 // ================= Controller & Swagger =================
 builder.Services.AddControllers();

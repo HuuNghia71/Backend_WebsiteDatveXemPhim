@@ -465,6 +465,11 @@ public partial class WebsiteDatVeXemPhimContext : DbContext
 
             entity.Property(e => e.TheLoaiId).HasColumnName("TheLoaiID");
             entity.Property(e => e.TenTheLoai).HasMaxLength(100);
+            entity.Property(e => e.Slug)
+                .HasMaxLength(120)
+                .IsUnicode(false);
+            entity.Property(e => e.MoTa).HasMaxLength(500);
+            entity.Property(e => e.TrangThai).HasDefaultValue(true);
         });
 
         modelBuilder.Entity<VaiTro>(entity =>
