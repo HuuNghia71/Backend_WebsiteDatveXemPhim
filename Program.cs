@@ -6,6 +6,7 @@ using Backend_WebsiteDatveXemPhim._06_Data;
 using Backend_WebsiteDatveXemPhim.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text;
@@ -44,10 +45,12 @@ builder.Services.AddAuthorization();
 // ================= Repository =================
 builder.Services.AddScoped<ITaiKhoanRepository, TaiKhoanRepository>();
 builder.Services.AddScoped<ITheLoaiRepository, TheLoaiRepository>();
+builder.Services.AddScoped<IPhimRepository, PhimRepository>();
 
 // ================= Service =================
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITheLoaiService, TheLoaiService>();
+builder.Services.AddScoped<IPhimService, PhimService>();
 
 // ================= Controller & Swagger =================
 builder.Services.AddControllers();
@@ -122,6 +125,16 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// ================= Static Files (Ảnh poster, sản phẩm, combo...) =================
+var uploadsRoot = Path.Combine(app.Environment.ContentRootPath, "wwwroot", "uploads");
+Directory.CreateDirectory(Path.Combine(uploadsRoot, "posters"));
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsRoot),
+    RequestPath = "/uploads"
+});
+
 app.UseCors("AllowFrontend");
 
 // ================= Middleware Xác thực & Phân quyền =================
