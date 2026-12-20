@@ -30,6 +30,9 @@ public class CreateUpdatePhimDto
     [MaxLength(500, ErrorMessage = "Đường dẫn poster tối đa 500 ký tự.")]
     public string? Poster { get; set; }
 
+    [MaxLength(500, ErrorMessage = "Đường dẫn ảnh nền tối đa 500 ký tự.")]
+    public string? AnhNen { get; set; }
+
     [MaxLength(500, ErrorMessage = "Đường dẫn trailer tối đa 500 ký tự.")]
     public string? Trailer { get; set; }
 

@@ -11,6 +11,7 @@ public interface IPhimRepository
         int page = 1,
         int pageSize = 9);
     Task<Phim?> GetByIdWithDetailsAsync(int id);
+    Task<List<Phim>> GetFeaturedCandidatesAsync();
     Task<List<SuatChieu>> GetSuatChieusByPhimAndDateAsync(int phimId, DateOnly ngay);
     Task<List<DanhGium>> GetDanhGiasByPhimIdAsync(int phimId);
     Task<List<TheLoai>> GetTheLoaisByIdsAsync(List<int> ids);

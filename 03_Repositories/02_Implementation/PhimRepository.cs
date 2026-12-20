@@ -72,6 +72,17 @@ public class PhimRepository : IPhimRepository
             .FirstOrDefaultAsync(p => p.PhimId == id);
     }
 
+    public async Task<List<Phim>> GetFeaturedCandidatesAsync()
+    {
+        return await _context.Phims
+            .Include(p => p.TheLoais)
+            .Include(p => p.DanhGia)
+            .Include(p => p.SuatChieus)
+                .ThenInclude(s => s.Ves)
+            .OrderBy(p => p.PhimId)
+            .ToListAsync();
+    }
+
     public async Task<List<SuatChieu>> GetSuatChieusByPhimAndDateAsync(int phimId, DateOnly ngay)
     {
         var startOfDay = ngay.ToDateTime(TimeOnly.MinValue);

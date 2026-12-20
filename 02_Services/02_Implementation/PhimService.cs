@@ -53,6 +53,39 @@ public class PhimService : IPhimService
         return movie == null ? null : MapToDto(movie);
     }
 
+    public async Task<List<PhimDto>> GetFeaturedAsync(int top = 3)
+    {
+        var limit = Math.Clamp(top, 1, 10);
+        var allMovies = await _phimRepository.GetFeaturedCandidatesAsync();
+        if (allMovies.Count == 0)
+        {
+            return new List<PhimDto>();
+        }
+
+        var mapped = allMovies.Select(MapToDto).ToList();
+
+        var nowShowing = mapped
+            .Where(p => string.Equals(p.TrangThai, "Dang chieu", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(p => (p.SoLuotDanhGia > 0 || p.SoVeDaDat > 0) ? 1 : 0)
+            .ThenByDescending(p => p.DiemTrungBinh)
+            .ThenByDescending(p => p.SoVeDaDat)
+            .ThenBy(p => p.PhimId)
+            .ToList();
+
+        if (nowShowing.Count >= limit)
+        {
+            return nowShowing.Take(limit).ToList();
+        }
+
+        var selectedIds = nowShowing.Select(p => p.PhimId).ToHashSet();
+        var fallback = mapped
+            .Where(p => !selectedIds.Contains(p.PhimId))
+            .OrderBy(p => p.PhimId)
+            .Take(limit - nowShowing.Count);
+
+        return nowShowing.Concat(fallback).ToList();
+    }
+
     public async Task<PhimSuatChieuTheoNgayDto> GetSuatChieusByDateAsync(int phimId, DateOnly? ngay = null)
     {
         var movie = await _phimRepository.GetByIdWithDetailsAsync(phimId)
@@ -158,6 +191,7 @@ public class PhimService : IPhimService
             NgayKetThuc = request.NgayKetThuc,
             GioiHanDoTuoi = request.GioiHanDoTuoi,
             Poster = TrimOrNull(request.Poster),
+            AnhNen = TrimOrNull(request.AnhNen),
             Trailer = TrimOrNull(request.Trailer),
             NgonNgu = TrimOrNull(request.NgonNgu),
             TrangThai = normalizedStatus,
@@ -192,6 +226,7 @@ public class PhimService : IPhimService
         entity.NgayKetThuc = request.NgayKetThuc;
         entity.GioiHanDoTuoi = request.GioiHanDoTuoi;
         entity.Poster = TrimOrNull(request.Poster);
+        entity.AnhNen = TrimOrNull(request.AnhNen);
         entity.Trailer = TrimOrNull(request.Trailer);
         entity.NgonNgu = TrimOrNull(request.NgonNgu);
         entity.TrangThai = normalizedStatus;
@@ -315,13 +350,21 @@ public class PhimService : IPhimService
             }
         }
 
-        // 3. Kiểm tra URL Poster & Trailer nếu có nhập
+        // 3. Kiểm tra URL Poster, Ảnh nền & Trailer nếu có nhập
         var poster = TrimOrNull(request.Poster);
         if (poster != null &&
             !poster.StartsWith("/uploads/", StringComparison.OrdinalIgnoreCase) &&
             !IsValidHttpUrl(poster))
         {
             throw new ArgumentException("Đường dẫn Poster phải là ảnh tải lên (/uploads/...) hoặc URL http(s) hợp lệ.");
+        }
+
+        var anhNen = TrimOrNull(request.AnhNen);
+        if (anhNen != null &&
+            !anhNen.StartsWith("/uploads/", StringComparison.OrdinalIgnoreCase) &&
+            !IsValidHttpUrl(anhNen))
+        {
+            throw new ArgumentException("Đường dẫn Ảnh nền phải là ảnh tải lên (/uploads/...) hoặc URL http(s) hợp lệ.");
         }
 
         var trailer = TrimOrNull(request.Trailer);
@@ -382,6 +425,10 @@ public class PhimService : IPhimService
         var avgRating = reviewCount > 0
             ? Math.Round(entity.DanhGia.Average(d => d.SoSao), 1)
             : 0;
+        var soldTickets = entity.SuatChieus.Sum(s =>
+            s.Ves.Count(v =>
+                !string.Equals(v.TrangThai, "Da huy", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(v.TrangThai, "Hoan tien", StringComparison.OrdinalIgnoreCase)));
 
         return new PhimDto
         {
@@ -395,6 +442,7 @@ public class PhimService : IPhimService
             NgayKetThuc = entity.NgayKetThuc,
             GioiHanDoTuoi = entity.GioiHanDoTuoi,
             Poster = entity.Poster,
+            AnhNen = entity.AnhNen,
             Trailer = entity.Trailer,
             NgonNgu = entity.NgonNgu,
             TrangThai = entity.TrangThai,
@@ -408,7 +456,8 @@ public class PhimService : IPhimService
                 .ToList(),
             DiemTrungBinh = avgRating,
             SoLuotDanhGia = reviewCount,
-            TongSuatChieu = entity.SuatChieus.Count
+            TongSuatChieu = entity.SuatChieus.Count,
+            SoVeDaDat = soldTickets
         };
     }
 }

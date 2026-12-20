@@ -17,7 +17,7 @@ public class TaiKhoanRepository : ITaiKhoanRepository
     {
         return await _context.TaiKhoans
             .Include(t => t.VaiTro)
-            .FirstOrDefaultAsync(t => t.TenDangNhap == tenDangNhap);
+            .FirstOrDefaultAsync(t => t.TenDangNhap == tenDangNhap || t.Email == tenDangNhap);
     }
 
     public async Task<TaiKhoan?> GetByIdWithVaiTroAsync(int taiKhoanId)

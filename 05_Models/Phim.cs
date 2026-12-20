@@ -25,6 +25,8 @@ public partial class Phim
 
     public string? Poster { get; set; }
 
+    public string? AnhNen { get; set; }
+
     public string? Trailer { get; set; }
 
     public string? NgonNgu { get; set; }

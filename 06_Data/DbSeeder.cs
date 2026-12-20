@@ -23,6 +23,10 @@ public static class DbSeeder
                 BEGIN
                     ALTER TABLE dbo.SuatChieu ADD GiaVeDoi DECIMAL(12, 2) NULL CHECK (GiaVeDoi >= 0);
                 END
+                IF COL_LENGTH('dbo.Phim', 'AnhNen') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.Phim ADD AnhNen VARCHAR(500) NULL;
+                END
                 """);
 
             var adminRole = await context.VaiTros

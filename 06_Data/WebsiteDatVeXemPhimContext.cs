@@ -315,6 +315,9 @@ public partial class WebsiteDatVeXemPhimContext : DbContext
             entity.Property(e => e.Poster)
                 .HasMaxLength(500)
                 .IsUnicode(false);
+            entity.Property(e => e.AnhNen)
+                .HasMaxLength(500)
+                .IsUnicode(false);
             entity.Property(e => e.TenPhim).HasMaxLength(200);
             entity.Property(e => e.Trailer)
                 .HasMaxLength(500)

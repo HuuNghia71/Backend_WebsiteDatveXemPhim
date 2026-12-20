@@ -135,6 +135,7 @@ app.UseHttpsRedirection();
 // ================= Static Files (Ảnh poster, sản phẩm, combo...) =================
 var uploadsRoot = Path.Combine(app.Environment.ContentRootPath, "wwwroot", "uploads");
 Directory.CreateDirectory(Path.Combine(uploadsRoot, "posters"));
+Directory.CreateDirectory(Path.Combine(uploadsRoot, "backdrops"));
 Directory.CreateDirectory(Path.Combine(uploadsRoot, "products"));
 app.UseStaticFiles(new StaticFileOptions
 {

@@ -11,6 +11,7 @@ public interface IPhimService
         int page = 1,
         int pageSize = 9);
     Task<PhimDto?> GetByIdAsync(int id);
+    Task<List<PhimDto>> GetFeaturedAsync(int top = 3);
     Task<PhimSuatChieuTheoNgayDto> GetSuatChieusByDateAsync(int phimId, DateOnly? ngay = null);
     Task<List<PhimDanhGiaDto>> GetDanhGiasAsync(int phimId);
     Task<PhimDto> CreateAsync(CreateUpdatePhimDto request);

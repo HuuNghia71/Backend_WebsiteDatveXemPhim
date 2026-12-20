@@ -35,6 +35,13 @@ public class PhimController : ControllerBase
         }
     }
 
+    [HttpGet("noi-bat")]
+    public async Task<IActionResult> GetFeatured([FromQuery] int top = 3)
+    {
+        var items = await _phimService.GetFeaturedAsync(top);
+        return Ok(items);
+    }
+
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById(int id)
     {

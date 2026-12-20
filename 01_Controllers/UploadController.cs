@@ -28,6 +28,12 @@ public class UploadController : ControllerBase
     public Task<IActionResult> UploadPoster(IFormFile? file)
         => SaveImageAsync(file, "posters");
 
+    [HttpPost("backdrop")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxFileSizeBytes)]
+    public Task<IActionResult> UploadBackdrop(IFormFile? file)
+        => SaveImageAsync(file, "backdrops");
+
     [HttpPost("product")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxFileSizeBytes)]

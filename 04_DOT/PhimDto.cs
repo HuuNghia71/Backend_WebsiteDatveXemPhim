@@ -18,6 +18,7 @@ public class PhimDto
     public DateOnly? NgayKetThuc { get; set; }
     public int? GioiHanDoTuoi { get; set; }
     public string? Poster { get; set; }
+    public string? AnhNen { get; set; }
     public string? Trailer { get; set; }
     public string? NgonNgu { get; set; }
     public string TrangThai { get; set; } = "Sap chieu";
@@ -25,4 +26,5 @@ public class PhimDto
     public double DiemTrungBinh { get; set; }
     public int SoLuotDanhGia { get; set; }
     public int TongSuatChieu { get; set; }
+    public int SoVeDaDat { get; set; }
 }
