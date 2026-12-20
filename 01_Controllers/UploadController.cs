@@ -25,7 +25,16 @@ public class UploadController : ControllerBase
     [HttpPost("poster")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxFileSizeBytes)]
-    public async Task<IActionResult> UploadPoster(IFormFile? file)
+    public Task<IActionResult> UploadPoster(IFormFile? file)
+        => SaveImageAsync(file, "posters");
+
+    [HttpPost("product")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxFileSizeBytes)]
+    public Task<IActionResult> UploadProduct(IFormFile? file)
+        => SaveImageAsync(file, "products");
+
+    private async Task<IActionResult> SaveImageAsync(IFormFile? file, string subFolder)
     {
         if (file == null || file.Length == 0)
         {
@@ -43,11 +52,11 @@ public class UploadController : ControllerBase
             return BadRequest(new { message = "Chỉ hỗ trợ định dạng ảnh: .jpg, .jpeg, .png, .webp, .gif." });
         }
 
-        var postersFolder = Path.Combine(_env.ContentRootPath, "wwwroot", "uploads", "posters");
-        Directory.CreateDirectory(postersFolder);
+        var targetFolder = Path.Combine(_env.ContentRootPath, "wwwroot", "uploads", subFolder);
+        Directory.CreateDirectory(targetFolder);
 
         var fileName = $"{Guid.NewGuid():N}{extension.ToLowerInvariant()}";
-        var filePath = Path.Combine(postersFolder, fileName);
+        var filePath = Path.Combine(targetFolder, fileName);
 
         await using (var stream = new FileStream(filePath, FileMode.Create))
         {
@@ -56,7 +65,7 @@ public class UploadController : ControllerBase
 
         return Ok(new
         {
-            url = $"/uploads/posters/{fileName}",
+            url = $"/uploads/{subFolder}/{fileName}",
             fileName
         });
     }

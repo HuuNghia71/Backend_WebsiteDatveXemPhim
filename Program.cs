@@ -48,6 +48,7 @@ builder.Services.AddScoped<ITheLoaiRepository, TheLoaiRepository>();
 builder.Services.AddScoped<IPhimRepository, PhimRepository>();
 builder.Services.AddScoped<IPhongChieuRepository, PhongChieuRepository>();
 builder.Services.AddScoped<ISuatChieuRepository, SuatChieuRepository>();
+builder.Services.AddScoped<ISanPhamRepository, SanPhamRepository>();
 
 // ================= Service =================
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -55,6 +56,7 @@ builder.Services.AddScoped<ITheLoaiService, TheLoaiService>();
 builder.Services.AddScoped<IPhimService, PhimService>();
 builder.Services.AddScoped<IPhongChieuService, PhongChieuService>();
 builder.Services.AddScoped<ISuatChieuService, SuatChieuService>();
+builder.Services.AddScoped<ISanPhamService, SanPhamService>();
 
 // ================= Controller & Swagger =================
 builder.Services.AddControllers();
@@ -133,6 +135,7 @@ app.UseHttpsRedirection();
 // ================= Static Files (Ảnh poster, sản phẩm, combo...) =================
 var uploadsRoot = Path.Combine(app.Environment.ContentRootPath, "wwwroot", "uploads");
 Directory.CreateDirectory(Path.Combine(uploadsRoot, "posters"));
+Directory.CreateDirectory(Path.Combine(uploadsRoot, "products"));
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(uploadsRoot),
