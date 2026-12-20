@@ -47,12 +47,14 @@ builder.Services.AddScoped<ITaiKhoanRepository, TaiKhoanRepository>();
 builder.Services.AddScoped<ITheLoaiRepository, TheLoaiRepository>();
 builder.Services.AddScoped<IPhimRepository, PhimRepository>();
 builder.Services.AddScoped<IPhongChieuRepository, PhongChieuRepository>();
+builder.Services.AddScoped<ISuatChieuRepository, SuatChieuRepository>();
 
 // ================= Service =================
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITheLoaiService, TheLoaiService>();
 builder.Services.AddScoped<IPhimService, PhimService>();
 builder.Services.AddScoped<IPhongChieuService, PhongChieuService>();
+builder.Services.AddScoped<ISuatChieuService, SuatChieuService>();
 
 // ================= Controller & Swagger =================
 builder.Services.AddControllers();

@@ -14,6 +14,17 @@ public static class DbSeeder
 
         try
         {
+            await context.Database.ExecuteSqlRawAsync("""
+                IF COL_LENGTH('dbo.SuatChieu', 'GiaVeVip') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.SuatChieu ADD GiaVeVip DECIMAL(12, 2) NULL CHECK (GiaVeVip >= 0);
+                END
+                IF COL_LENGTH('dbo.SuatChieu', 'GiaVeDoi') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.SuatChieu ADD GiaVeDoi DECIMAL(12, 2) NULL CHECK (GiaVeDoi >= 0);
+                END
+                """);
+
             var adminRole = await context.VaiTros
                 .FirstOrDefaultAsync(v => v.TenVaiTro == "Admin");
 

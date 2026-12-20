@@ -383,6 +383,8 @@ public partial class WebsiteDatVeXemPhimContext : DbContext
 
             entity.Property(e => e.SuatChieuId).HasColumnName("SuatChieuID");
             entity.Property(e => e.GiaVeCoBan).HasColumnType("decimal(12, 2)");
+            entity.Property(e => e.GiaVeVip).HasColumnType("decimal(12, 2)");
+            entity.Property(e => e.GiaVeDoi).HasColumnType("decimal(12, 2)");
             entity.Property(e => e.PhimId).HasColumnName("PhimID");
             entity.Property(e => e.PhongChieuId).HasColumnName("PhongChieuID");
             entity.Property(e => e.TrangThai)

@@ -17,6 +17,10 @@ public partial class SuatChieu
 
     public decimal GiaVeCoBan { get; set; }
 
+    public decimal? GiaVeVip { get; set; }
+
+    public decimal? GiaVeDoi { get; set; }
+
     public string TrangThai { get; set; } = null!;
 
     public virtual ICollection<GiuGhe> GiuGhes { get; set; } = new List<GiuGhe>();
