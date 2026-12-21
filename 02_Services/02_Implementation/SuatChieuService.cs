@@ -50,6 +50,72 @@ public class SuatChieuService : ISuatChieuService
         return MapToDto(item, DateTime.Now);
     }
 
+    public async Task<SuatChieuSeatMapDto?> GetSeatMapAsync(int id)
+    {
+        var item = await _suatChieuRepository.GetByIdWithSeatMapAsync(id);
+        if (item == null)
+        {
+            return null;
+        }
+
+        var now = DateTime.Now;
+        var detail = MapToDto(item, now);
+
+        var bookedSeatIds = item.Ves
+            .Where(v =>
+                !string.Equals(v.TrangThai, "Da huy", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(v.TrangThai, "Hoan tien", StringComparison.OrdinalIgnoreCase))
+            .Select(v => v.GheId)
+            .ToHashSet();
+
+        var heldSeatIds = item.GiuGhes
+            .Where(h => h.ThoiGianHetHan > now)
+            .Select(h => h.GheId)
+            .ToHashSet();
+
+        var seats = item.PhongChieu.Ghes
+            .OrderBy(g => g.HangGhe)
+            .ThenBy(g => g.CotGhe)
+            .Select(g =>
+            {
+                var typeName = g.LoaiGhe?.TenLoaiGhe ?? "Thuong";
+                var lower = typeName.ToLowerInvariant();
+                decimal price = lower.Contains("vip")
+                    ? detail.GiaVeVip
+                    : (lower.Contains("doi") || lower.Contains("đôi") || lower.Contains("sweet"))
+                        ? detail.GiaVeDoi
+                        : detail.GiaVeThuong;
+
+                string bookingStatus = bookedSeatIds.Contains(g.GheId)
+                    ? "da-dat"
+                    : heldSeatIds.Contains(g.GheId)
+                        ? "tam-giu"
+                        : "trong";
+
+                return new SuatChieuSeatItemDto
+                {
+                    GheId = g.GheId,
+                    TenGhe = g.TenGhe,
+                    HangGhe = g.HangGhe,
+                    CotGhe = g.CotGhe,
+                    LoaiGheId = g.LoaiGheId,
+                    TenLoaiGhe = typeName,
+                    TrangThai = g.TrangThai,
+                    TrangThaiDat = bookingStatus,
+                    GiaVe = price
+                };
+            })
+            .ToList();
+
+        return new SuatChieuSeatMapDto
+        {
+            SuatChieu = detail,
+            SoHang = item.PhongChieu.SoHang,
+            SoCot = item.PhongChieu.SoCot,
+            Ghes = seats
+        };
+    }
+
     public async Task<CheckSuatChieuConflictResponseDto> CheckConflictAsync(
         CheckSuatChieuConflictRequestDto request)
     {

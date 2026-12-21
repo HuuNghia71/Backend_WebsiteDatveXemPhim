@@ -11,6 +11,7 @@ public interface ISuatChieuRepository
         int? phimId = null,
         string? trangThai = null);
     Task<SuatChieu?> GetByIdWithDetailsAsync(int id);
+    Task<SuatChieu?> GetByIdWithSeatMapAsync(int id);
     Task<List<SuatChieu>> GetRoomShowtimesAroundDateAsync(int phongChieuId, DateTime centerDate, int? excludeSuatChieuId = null);
     Task<Phim?> GetPhimByIdAsync(int phimId);
     Task<PhongChieu?> GetPhongChieuByIdAsync(int phongChieuId);

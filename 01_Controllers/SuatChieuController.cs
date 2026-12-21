@@ -47,6 +47,18 @@ public class SuatChieuController : ControllerBase
         return Ok(item);
     }
 
+    [HttpGet("{id:int}/so-do-ghe")]
+    public async Task<IActionResult> GetSeatMap(int id)
+    {
+        var seatMap = await _suatChieuService.GetSeatMapAsync(id);
+        if (seatMap == null)
+        {
+            return NotFound(new { message = "Không tìm thấy suất chiếu." });
+        }
+
+        return Ok(seatMap);
+    }
+
     [Authorize(Roles = "Admin")]
     [HttpPost("check-conflict")]
     public async Task<IActionResult> CheckConflict([FromBody] CheckSuatChieuConflictRequestDto request)

@@ -64,3 +64,27 @@ public class CheckSuatChieuConflictResponseDto
     public DateTime? ConflictBatDau { get; set; }
     public DateTime? ConflictKetThuc { get; set; }
 }
+
+public class SuatChieuSeatItemDto
+{
+    public int GheId { get; set; }
+    public string TenGhe { get; set; } = string.Empty;
+    public string HangGhe { get; set; } = string.Empty;
+    public int CotGhe { get; set; }
+    public int LoaiGheId { get; set; }
+    public string TenLoaiGhe { get; set; } = "Thuong";
+    public bool TrangThai { get; set; }
+    /// <summary>
+    /// "trong" | "tam-giu" | "da-dat"
+    /// </summary>
+    public string TrangThaiDat { get; set; } = "trong";
+    public decimal GiaVe { get; set; }
+}
+
+public class SuatChieuSeatMapDto
+{
+    public SuatChieuDetailDto SuatChieu { get; set; } = new();
+    public int SoHang { get; set; }
+    public int SoCot { get; set; }
+    public List<SuatChieuSeatItemDto> Ghes { get; set; } = new();
+}

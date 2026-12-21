@@ -15,7 +15,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 // ================= DbContext =================
 builder.Services.AddDbContext<WebsiteDatVeXemPhimContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("DefaultConnection"),
+        sqlOptions => sqlOptions.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
 
 // ================= JWT Authentication =================
 var jwtKey = builder.Configuration["Jwt:Key"]

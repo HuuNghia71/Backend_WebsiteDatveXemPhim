@@ -16,6 +16,8 @@ public class PhongChieuRepository : IPhongChieuRepository
     public async Task<List<PhongChieu>> GetAllWithDetailsAsync(string? search = null, bool? trangThai = null)
     {
         var query = _context.PhongChieus
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(p => p.Ghes)
                 .ThenInclude(g => g.LoaiGhe)
             .Include(p => p.SuatChieus)
@@ -40,6 +42,7 @@ public class PhongChieuRepository : IPhongChieuRepository
     public async Task<PhongChieu?> GetByIdWithSeatsAsync(int id)
     {
         return await _context.PhongChieus
+            .AsSplitQuery()
             .Include(p => p.Ghes)
                 .ThenInclude(g => g.LoaiGhe)
             .Include(p => p.Ghes)

@@ -23,6 +23,8 @@ public class PhimRepository : IPhimRepository
         var totalAllCount = await _context.Phims.CountAsync();
 
         var query = _context.Phims
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(p => p.TheLoais)
             .Include(p => p.DanhGia)
             .Include(p => p.SuatChieus)
@@ -66,6 +68,7 @@ public class PhimRepository : IPhimRepository
     public async Task<Phim?> GetByIdWithDetailsAsync(int id)
     {
         return await _context.Phims
+            .AsSplitQuery()
             .Include(p => p.TheLoais)
             .Include(p => p.DanhGia)
             .Include(p => p.SuatChieus)
@@ -75,6 +78,8 @@ public class PhimRepository : IPhimRepository
     public async Task<List<Phim>> GetFeaturedCandidatesAsync()
     {
         return await _context.Phims
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(p => p.TheLoais)
             .Include(p => p.DanhGia)
             .Include(p => p.SuatChieus)
@@ -89,6 +94,8 @@ public class PhimRepository : IPhimRepository
         var nextDay = ngay.AddDays(1).ToDateTime(TimeOnly.MinValue);
 
         return await _context.SuatChieus
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(s => s.PhongChieu)
                 .ThenInclude(pc => pc.Ghes)
             .Include(s => s.Ves)

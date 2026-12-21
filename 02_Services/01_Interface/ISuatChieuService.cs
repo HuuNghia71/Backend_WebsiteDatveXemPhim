@@ -11,6 +11,7 @@ public interface ISuatChieuService
         int? phimId = null,
         string? trangThai = null);
     Task<SuatChieuDetailDto?> GetByIdAsync(int id);
+    Task<SuatChieuSeatMapDto?> GetSeatMapAsync(int id);
     Task<CheckSuatChieuConflictResponseDto> CheckConflictAsync(CheckSuatChieuConflictRequestDto request);
     Task<SuatChieuDetailDto> CreateAsync(CreateUpdateSuatChieuDto request);
     Task<SuatChieuDetailDto> UpdateAsync(int id, CreateUpdateSuatChieuDto request);

@@ -21,6 +21,8 @@ public class SuatChieuRepository : ISuatChieuRepository
         string? trangThai = null)
     {
         var query = _context.SuatChieus
+            .AsNoTracking()
+            .AsSplitQuery()
             .Include(s => s.Phim)
             .Include(s => s.PhongChieu)
                 .ThenInclude(pc => pc.Ghes)
@@ -67,9 +69,24 @@ public class SuatChieuRepository : ISuatChieuRepository
     public async Task<SuatChieu?> GetByIdWithDetailsAsync(int id)
     {
         return await _context.SuatChieus
+            .AsSplitQuery()
             .Include(s => s.Phim)
             .Include(s => s.PhongChieu)
                 .ThenInclude(pc => pc.Ghes)
+            .Include(s => s.Ves)
+            .Include(s => s.GiuGhes)
+            .FirstOrDefaultAsync(s => s.SuatChieuId == id);
+    }
+
+    public async Task<SuatChieu?> GetByIdWithSeatMapAsync(int id)
+    {
+        return await _context.SuatChieus
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(s => s.Phim)
+            .Include(s => s.PhongChieu)
+                .ThenInclude(pc => pc.Ghes)
+                    .ThenInclude(g => g.LoaiGhe)
             .Include(s => s.Ves)
             .Include(s => s.GiuGhes)
             .FirstOrDefaultAsync(s => s.SuatChieuId == id);
