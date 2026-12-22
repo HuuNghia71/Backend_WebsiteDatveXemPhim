@@ -39,12 +39,13 @@ public static class DbSeeder
                 await context.SaveChangesAsync();
             }
 
-            var hasCustomerRole = await context.VaiTros
-                .AnyAsync(v => v.TenVaiTro == "Customer");
+            var customerRole = await context.VaiTros
+                .FirstOrDefaultAsync(v => v.TenVaiTro == "Customer");
 
-            if (!hasCustomerRole)
+            if (customerRole == null)
             {
-                context.VaiTros.Add(new VaiTro { TenVaiTro = "Customer" });
+                customerRole = new VaiTro { TenVaiTro = "Customer" };
+                context.VaiTros.Add(customerRole);
                 await context.SaveChangesAsync();
             }
 
@@ -68,6 +69,43 @@ public static class DbSeeder
                 context.TaiKhoans.Add(adminAccount);
                 await context.SaveChangesAsync();
                 logger.LogInformation("Đã tạo tài khoản Admin mặc định (TenDangNhap: admin).");
+            }
+
+            // Seed tài khoản & hồ sơ Khách vãng lai mặc định cho luồng giữ ghế / đặt vé không cần đăng nhập
+            var guestAccount = await context.TaiKhoans
+                .Include(t => t.KhachHang)
+                .FirstOrDefaultAsync(t => t.TenDangNhap == "khachvanglai");
+
+            if (guestAccount == null)
+            {
+                var passwordHasher = new PasswordHasher<TaiKhoan>();
+                guestAccount = new TaiKhoan
+                {
+                    VaiTroId = customerRole.VaiTroId,
+                    TenDangNhap = "khachvanglai",
+                    Email = "guest@auracinema.local",
+                    TrangThai = true,
+                    NgayTao = DateTime.Now
+                };
+                guestAccount.MatKhauHash = passwordHasher.HashPassword(guestAccount, Guid.NewGuid().ToString("N"));
+                context.TaiKhoans.Add(guestAccount);
+                await context.SaveChangesAsync();
+            }
+
+            if (guestAccount.KhachHang == null)
+            {
+                var hasGuestProfile = await context.KhachHangs
+                    .AnyAsync(k => k.TaiKhoanId == guestAccount.TaiKhoanId);
+                if (!hasGuestProfile)
+                {
+                    context.KhachHangs.Add(new KhachHang
+                    {
+                        TaiKhoanId = guestAccount.TaiKhoanId,
+                        HoTen = "Khách vãng lai"
+                    });
+                    await context.SaveChangesAsync();
+                    logger.LogInformation("Đã tạo hồ sơ Khách vãng lai mặc định cho luồng giữ ghế.");
+                }
             }
         }
         catch (Exception ex)

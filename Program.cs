@@ -3,6 +3,7 @@ using Backend_WebsiteDatveXemPhim._02_Services._02_Implementation;
 using Backend_WebsiteDatveXemPhim._03_Repositories._01_Interface;
 using Backend_WebsiteDatveXemPhim._03_Repositories._02_Implementation;
 using Backend_WebsiteDatveXemPhim._06_Data;
+using Backend_WebsiteDatveXemPhim._07_Hubs;
 using Backend_WebsiteDatveXemPhim.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -51,6 +52,7 @@ builder.Services.AddScoped<IPhimRepository, PhimRepository>();
 builder.Services.AddScoped<IPhongChieuRepository, PhongChieuRepository>();
 builder.Services.AddScoped<ISuatChieuRepository, SuatChieuRepository>();
 builder.Services.AddScoped<ISanPhamRepository, SanPhamRepository>();
+builder.Services.AddScoped<IGiuGheRepository, GiuGheRepository>();
 
 // ================= Service =================
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -59,9 +61,12 @@ builder.Services.AddScoped<IPhimService, PhimService>();
 builder.Services.AddScoped<IPhongChieuService, PhongChieuService>();
 builder.Services.AddScoped<ISuatChieuService, SuatChieuService>();
 builder.Services.AddScoped<ISanPhamService, SanPhamService>();
+builder.Services.AddScoped<IGiuGheService, GiuGheService>();
 
-// ================= Controller & Swagger =================
+// ================= Controller, SignalR & Swagger =================
 builder.Services.AddControllers();
+builder.Services.AddSignalR();
+builder.Services.AddHostedService<ExpiredHoldCleanupBackgroundService>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -117,7 +122,8 @@ builder.Services.AddCors(options =>
                 "http://localhost:3000"  // Next.js / React
             )
             .AllowAnyHeader()
-            .AllowAnyMethod();
+            .AllowAnyMethod()
+            .AllowCredentials();
     });
 });
 
@@ -153,5 +159,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<SeatMapHub>("/api/hubs/seat-map");
 
 app.Run();
