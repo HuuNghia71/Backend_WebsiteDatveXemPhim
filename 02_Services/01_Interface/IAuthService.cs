@@ -6,4 +6,8 @@ public interface IAuthService
 {
     Task<AdminLoginResponseDto> AdminLoginAsync(AdminLoginRequestDto request);
     Task<AdminLoginResponseDto?> GetAdminProfileAsync(int taiKhoanId);
+    Task<AuthLoginResponseDto> LoginAsync(AuthLoginRequestDto request);
+    Task<AuthLoginResponseDto> RegisterCustomerAsync(CustomerRegisterRequestDto request);
+    Task<AuthLoginResponseDto?> GetUserProfileAsync(int taiKhoanId);
+    Task<string> RequestPasswordResetAsync(ForgotPasswordRequestDto request);
 }

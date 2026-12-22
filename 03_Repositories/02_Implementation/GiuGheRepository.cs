@@ -207,8 +207,12 @@ public class GiuGheRepository : IGiuGheRepository
     {
         var now = DateTime.Now;
         var donHang = await _context.DonHangs
+            .AsSplitQuery()
             .Include(d => d.GiuGhes)
                 .ThenInclude(g => g.Ghe)
+            .Include(d => d.Ves)
+            .Include(d => d.ChiTietDonHangs)
+            .Include(d => d.ThanhToans)
             .FirstOrDefaultAsync(d => d.DonHangId == donHangId);
 
         if (donHang == null)
@@ -216,7 +220,7 @@ public class GiuGheRepository : IGiuGheRepository
             return null;
         }
 
-        // Nếu đơn đang chờ thanh toán mà các bản ghi giữ ghế đã hết hạn -> tự dọn ngay
+        // Nếu đơn tạm chưa thanh toán mà các bản ghi giữ ghế đã hết hạn -> xóa sạch đơn tạm (không lưu trạng thái "Da huy")
         var activeHolds = donHang.GiuGhes
             .Where(h => h.ThoiGianHetHan > now)
             .OrderBy(h => h.Ghe.HangGhe)
@@ -225,11 +229,29 @@ public class GiuGheRepository : IGiuGheRepository
 
         if (string.Equals(donHang.TrangThai, "Cho thanh toan", StringComparison.OrdinalIgnoreCase) &&
             donHang.GiuGhes.Count > 0 &&
-            activeHolds.Count == 0)
+            activeHolds.Count == 0 &&
+            donHang.Ves.Count == 0)
         {
-            _context.GiuGhes.RemoveRange(donHang.GiuGhes);
-            donHang.TrangThai = "Da huy";
+            var expiredSuatChieuId = donHang.GiuGhes.FirstOrDefault()?.SuatChieuId ?? 0;
+            var maDonHang = donHang.MaDonHang;
+            var tongTienVe = donHang.TongTienVe;
+
+            RemoveDraftOrderEntities(donHang);
             await _context.SaveChangesAsync();
+
+            return new GiuGheStatusDto
+            {
+                DonHangId = donHangId,
+                MaDonHang = maDonHang,
+                SuatChieuId = expiredSuatChieuId,
+                TrangThai = "Het han",
+                ConHieuLuc = false,
+                ThoiGianHetHan = null,
+                SoGiayConLai = 0,
+                GheIds = new List<int>(),
+                TenGhes = new List<string>(),
+                TongTienVe = tongTienVe
+            };
         }
 
         var suatChieuId = activeHolds.FirstOrDefault()?.SuatChieuId
@@ -281,7 +303,11 @@ public class GiuGheRepository : IGiuGheRepository
     private async Task<(int ReleasedCount, int SuatChieuId)> ReleaseHoldInternalAsync(int donHangId)
     {
         var donHang = await _context.DonHangs
+            .AsSplitQuery()
             .Include(d => d.GiuGhes)
+            .Include(d => d.Ves)
+            .Include(d => d.ChiTietDonHangs)
+            .Include(d => d.ThanhToans)
             .FirstOrDefaultAsync(d => d.DonHangId == donHangId);
 
         if (donHang == null)
@@ -292,18 +318,18 @@ public class GiuGheRepository : IGiuGheRepository
         var count = donHang.GiuGhes.Count;
         var suatChieuId = donHang.GiuGhes.FirstOrDefault()?.SuatChieuId ?? 0;
 
+        // Đơn tạm chưa thanh toán & chưa xuất vé: xóa sạch khỏi DB khi khách quay lại chọn ghế khác
+        if (string.Equals(donHang.TrangThai, "Cho thanh toan", StringComparison.OrdinalIgnoreCase) &&
+            donHang.Ves.Count == 0)
+        {
+            RemoveDraftOrderEntities(donHang);
+            await _context.SaveChangesAsync();
+            return (count, suatChieuId);
+        }
+
         if (count > 0)
         {
             _context.GiuGhes.RemoveRange(donHang.GiuGhes);
-        }
-
-        if (string.Equals(donHang.TrangThai, "Cho thanh toan", StringComparison.OrdinalIgnoreCase))
-        {
-            donHang.TrangThai = "Da huy";
-        }
-
-        if (count > 0 || _context.ChangeTracker.HasChanges())
-        {
             await _context.SaveChangesAsync();
         }
 
@@ -313,7 +339,15 @@ public class GiuGheRepository : IGiuGheRepository
     private async Task<CleanupExpiredHoldsResultDto> CleanupExpiredHoldsInternalAsync(DateTime now, int? suatChieuId = null)
     {
         var query = _context.GiuGhes
+            .AsSplitQuery()
             .Include(h => h.DonHang)
+                .ThenInclude(d => d.Ves)
+            .Include(h => h.DonHang)
+                .ThenInclude(d => d.ChiTietDonHangs)
+            .Include(h => h.DonHang)
+                .ThenInclude(d => d.ThanhToans)
+            .Include(h => h.DonHang)
+                .ThenInclude(d => d.GiuGhes)
             .Where(h => h.ThoiGianHetHan <= now);
 
         if (suatChieuId.HasValue)
@@ -332,20 +366,31 @@ public class GiuGheRepository : IGiuGheRepository
             .Distinct()
             .ToList();
 
-        var expiredOrderIds = expiredHolds
-            .Select(h => h.DonHangId)
-            .Distinct()
-            .ToHashSet();
+        var distinctOrders = expiredHolds
+            .Select(h => h.DonHang)
+            .DistinctBy(d => d.DonHangId)
+            .ToList();
 
-        _context.GiuGhes.RemoveRange(expiredHolds);
-
-        foreach (var order in expiredHolds.Select(h => h.DonHang).DistinctBy(d => d.DonHangId))
+        var removedDraftOrderIds = new HashSet<int>();
+        foreach (var order in distinctOrders)
         {
-            if (expiredOrderIds.Contains(order.DonHangId) &&
-                string.Equals(order.TrangThai, "Cho thanh toan", StringComparison.OrdinalIgnoreCase))
+            var stillHasActiveHold = order.GiuGhes.Any(g => g.ThoiGianHetHan > now);
+            if (!stillHasActiveHold &&
+                string.Equals(order.TrangThai, "Cho thanh toan", StringComparison.OrdinalIgnoreCase) &&
+                order.Ves.Count == 0)
             {
-                order.TrangThai = "Da huy";
+                RemoveDraftOrderEntities(order);
+                removedDraftOrderIds.Add(order.DonHangId);
             }
+        }
+
+        var remainingExpiredHolds = expiredHolds
+            .Where(h => !removedDraftOrderIds.Contains(h.DonHangId))
+            .ToList();
+
+        if (remainingExpiredHolds.Count > 0)
+        {
+            _context.GiuGhes.RemoveRange(remainingExpiredHolds);
         }
 
         await _context.SaveChangesAsync();
@@ -354,6 +399,23 @@ public class GiuGheRepository : IGiuGheRepository
             SoGheDaDonDep = expiredHolds.Count,
             AffectedSuatChieuIds = affectedShowtimeIds
         };
+    }
+
+    private void RemoveDraftOrderEntities(DonHang donHang)
+    {
+        if (donHang.GiuGhes.Count > 0)
+        {
+            _context.GiuGhes.RemoveRange(donHang.GiuGhes);
+        }
+        if (donHang.ChiTietDonHangs.Count > 0)
+        {
+            _context.ChiTietDonHangs.RemoveRange(donHang.ChiTietDonHangs);
+        }
+        if (donHang.ThanhToans.Count > 0)
+        {
+            _context.ThanhToans.RemoveRange(donHang.ThanhToans);
+        }
+        _context.DonHangs.Remove(donHang);
     }
 
     private async Task<int> ResolveKhachHangIdAsync(int? taiKhoanId)

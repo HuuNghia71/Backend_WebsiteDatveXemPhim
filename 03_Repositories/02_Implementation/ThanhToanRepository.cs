@@ -34,6 +34,8 @@ public class ThanhToanRepository : IThanhToanRepository
                     .ThenInclude(g => g.Ghe)
                         .ThenInclude(gh => gh.LoaiGhe)
                 .Include(d => d.ChiTietDonHangs)
+                .Include(d => d.ThanhToans)
+                .Include(d => d.Ves)
                 .FirstOrDefaultAsync(d => d.DonHangId == request.DonHangId)
                 ?? throw new KeyNotFoundException("Không tìm thấy đơn giữ ghế.");
 
@@ -44,17 +46,23 @@ public class ThanhToanRepository : IThanhToanRepository
 
             if (!string.Equals(donHang.TrangThai, "Cho thanh toan", StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("Phiên giữ ghế đã bị hủy hoặc hết hiệu lực. Vui lòng chọn lại ghế.");
+                throw new InvalidOperationException("Phiên giữ ghế đã hết hiệu lực. Vui lòng chọn lại ghế.");
             }
 
             var activeHolds = donHang.GiuGhes.Where(h => h.ThoiGianHetHan > now).ToList();
             if (activeHolds.Count == 0)
             {
-                if (donHang.GiuGhes.Count > 0)
+                if (donHang.Ves.Count == 0)
                 {
-                    _context.GiuGhes.RemoveRange(donHang.GiuGhes);
+                    if (donHang.GiuGhes.Count > 0) _context.GiuGhes.RemoveRange(donHang.GiuGhes);
+                    if (donHang.ChiTietDonHangs.Count > 0) _context.ChiTietDonHangs.RemoveRange(donHang.ChiTietDonHangs);
+                    if (donHang.ThanhToans.Count > 0) _context.ThanhToans.RemoveRange(donHang.ThanhToans);
+                    _context.DonHangs.Remove(donHang);
                 }
-                donHang.TrangThai = "Da huy";
+                else
+                {
+                    if (donHang.GiuGhes.Count > 0) _context.GiuGhes.RemoveRange(donHang.GiuGhes);
+                }
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
                 throw new InvalidOperationException("Phiên giữ ghế đã hết hạn (5 phút). Vui lòng quay lại chọn ghế mới.");
@@ -251,11 +259,17 @@ public class ThanhToanRepository : IThanhToanRepository
 
             if (activeHolds.Count == 0)
             {
-                if (donHang.GiuGhes.Count > 0)
+                if (donHang.Ves.Count == 0)
+                {
+                    if (donHang.GiuGhes.Count > 0) _context.GiuGhes.RemoveRange(donHang.GiuGhes);
+                    if (donHang.ChiTietDonHangs.Count > 0) _context.ChiTietDonHangs.RemoveRange(donHang.ChiTietDonHangs);
+                    if (donHang.ThanhToans.Count > 0) _context.ThanhToans.RemoveRange(donHang.ThanhToans);
+                    _context.DonHangs.Remove(donHang);
+                }
+                else if (donHang.GiuGhes.Count > 0)
                 {
                     _context.GiuGhes.RemoveRange(donHang.GiuGhes);
                 }
-                donHang.TrangThai = "Da huy";
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
                 throw new InvalidOperationException(
@@ -279,6 +293,20 @@ public class ThanhToanRepository : IThanhToanRepository
             if (alreadyBooked.Count > 0)
             {
                 throw new InvalidOperationException("Một số ghế đã có người khác thanh toán trước.");
+            }
+
+            // Dọn các dòng Ve đã hủy/hoàn tiền cũ cho đúng (SuatChieuId, GheId) này (nếu có) để không đụng UQ_Ve_Suat_Ghe
+            var staleCancelledTickets = await _context.Ves
+                .Where(v =>
+                    v.SuatChieuId == suatChieuId &&
+                    heldSeatIds.Contains(v.GheId) &&
+                    (v.TrangThai == "Da huy" || v.TrangThai == "Hoan tien"))
+                .ToListAsync();
+
+            if (staleCancelledTickets.Count > 0)
+            {
+                _context.Ves.RemoveRange(staleCancelledTickets);
+                await _context.SaveChangesAsync();
             }
 
             // 1. Tạo từng Ve thật cho mỗi ghế

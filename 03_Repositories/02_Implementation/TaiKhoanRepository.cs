@@ -17,6 +17,7 @@ public class TaiKhoanRepository : ITaiKhoanRepository
     {
         return await _context.TaiKhoans
             .Include(t => t.VaiTro)
+            .Include(t => t.KhachHang)
             .FirstOrDefaultAsync(t => t.TenDangNhap == tenDangNhap || t.Email == tenDangNhap);
     }
 
@@ -24,6 +25,64 @@ public class TaiKhoanRepository : ITaiKhoanRepository
     {
         return await _context.TaiKhoans
             .Include(t => t.VaiTro)
+            .Include(t => t.KhachHang)
             .FirstOrDefaultAsync(t => t.TaiKhoanId == taiKhoanId);
+    }
+
+    public async Task<bool> ExistsEmailAsync(string email)
+    {
+        var normalized = email.Trim().ToLower();
+        return await _context.TaiKhoans.AnyAsync(t => t.Email.ToLower() == normalized);
+    }
+
+    public async Task<bool> ExistsTenDangNhapAsync(string tenDangNhap)
+    {
+        var normalized = tenDangNhap.Trim().ToLower();
+        return await _context.TaiKhoans.AnyAsync(t => t.TenDangNhap.ToLower() == normalized);
+    }
+
+    public async Task<TaiKhoan> CreateCustomerAccountAsync(
+        string hoTen,
+        string email,
+        string? soDienThoai,
+        string tenDangNhap,
+        string matKhauHash)
+    {
+        var customerRole = await _context.VaiTros
+            .FirstOrDefaultAsync(v => v.TenVaiTro == "Customer");
+
+        if (customerRole == null)
+        {
+            customerRole = new VaiTro { TenVaiTro = "Customer" };
+            _context.VaiTros.Add(customerRole);
+            await _context.SaveChangesAsync();
+        }
+
+        var taiKhoan = new TaiKhoan
+        {
+            VaiTroId = customerRole.VaiTroId,
+            TenDangNhap = tenDangNhap,
+            Email = email.Trim(),
+            MatKhauHash = matKhauHash,
+            TrangThai = true,
+            NgayTao = DateTime.Now,
+            VaiTro = customerRole
+        };
+
+        _context.TaiKhoans.Add(taiKhoan);
+        await _context.SaveChangesAsync();
+
+        var khachHang = new KhachHang
+        {
+            TaiKhoanId = taiKhoan.TaiKhoanId,
+            HoTen = hoTen.Trim(),
+            SoDienThoai = string.IsNullOrWhiteSpace(soDienThoai) ? null : soDienThoai.Trim()
+        };
+
+        _context.KhachHangs.Add(khachHang);
+        await _context.SaveChangesAsync();
+
+        taiKhoan.KhachHang = khachHang;
+        return taiKhoan;
     }
 }

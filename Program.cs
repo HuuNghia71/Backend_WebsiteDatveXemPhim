@@ -54,6 +54,7 @@ builder.Services.AddScoped<ISuatChieuRepository, SuatChieuRepository>();
 builder.Services.AddScoped<ISanPhamRepository, SanPhamRepository>();
 builder.Services.AddScoped<IGiuGheRepository, GiuGheRepository>();
 builder.Services.AddScoped<IThanhToanRepository, ThanhToanRepository>();
+builder.Services.AddScoped<IDonDatVeAdminRepository, DonDatVeAdminRepository>();
 
 // ================= Service =================
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -64,6 +65,7 @@ builder.Services.AddScoped<ISuatChieuService, SuatChieuService>();
 builder.Services.AddScoped<ISanPhamService, SanPhamService>();
 builder.Services.AddScoped<IGiuGheService, GiuGheService>();
 builder.Services.AddScoped<IThanhToanService, ThanhToanService>();
+builder.Services.AddScoped<IDonDatVeAdminService, DonDatVeAdminService>();
 builder.Services.AddHttpClient<MoMoGatewayService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(12);

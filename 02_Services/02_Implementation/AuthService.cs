@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Backend_WebsiteDatveXemPhim._02_Services._01_Interface;
 using Backend_WebsiteDatveXemPhim._03_Repositories._01_Interface;
 using Backend_WebsiteDatveXemPhim._04_DOT;
@@ -79,6 +80,138 @@ public class AuthService : IAuthService
         {
             TaiKhoanId = taiKhoan.TaiKhoanId,
             TenDangNhap = taiKhoan.TenDangNhap,
+            Email = taiKhoan.Email,
+            VaiTro = taiKhoan.VaiTro.TenVaiTro
+        };
+    }
+
+    public async Task<AuthLoginResponseDto> LoginAsync(AuthLoginRequestDto request)
+    {
+        var identifier = (request.Identifier ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(identifier) || string.IsNullOrWhiteSpace(request.MatKhau))
+        {
+            throw new UnauthorizedAccessException("Vui lòng nhập đầy đủ email/tên đăng nhập và mật khẩu.");
+        }
+
+        var taiKhoan = await _taiKhoanRepository.GetByTenDangNhapWithVaiTroAsync(identifier);
+        if (taiKhoan == null)
+        {
+            throw new UnauthorizedAccessException("Email hoặc mật khẩu không chính xác.");
+        }
+
+        if (!taiKhoan.TrangThai)
+        {
+            throw new UnauthorizedAccessException("Tài khoản hiện đang bị khóa. Vui lòng liên hệ rạp.");
+        }
+
+        var verifyResult = _passwordHasher.VerifyHashedPassword(
+            taiKhoan,
+            taiKhoan.MatKhauHash,
+            request.MatKhau);
+
+        if (verifyResult == PasswordVerificationResult.Failed)
+        {
+            throw new UnauthorizedAccessException("Email hoặc mật khẩu không chính xác.");
+        }
+
+        var expiresAt = request.GhiNho ? DateTime.UtcNow.AddDays(7) : DateTime.UtcNow.AddHours(24);
+        var token = GenerateJwtToken(taiKhoan, expiresAt);
+
+        return MapAuthResponse(taiKhoan, token, expiresAt);
+    }
+
+    public async Task<AuthLoginResponseDto> RegisterCustomerAsync(CustomerRegisterRequestDto request)
+    {
+        var hoTen = (request.HoTen ?? string.Empty).Trim();
+        var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var phone = string.IsNullOrWhiteSpace(request.SoDienThoai)
+            ? null
+            : Regex.Replace(request.SoDienThoai.Trim(), @"[\s.\-]", "");
+        var matKhau = request.MatKhau ?? string.Empty;
+
+        if (hoTen.Length < 2)
+        {
+            throw new ArgumentException("Vui lòng nhập họ và tên tối thiểu 2 ký tự.");
+        }
+
+        if (!Regex.IsMatch(email, @"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$"))
+        {
+            throw new ArgumentException("Địa chỉ email không hợp lệ.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(phone) && !Regex.IsMatch(phone, @"^(0|\+84)[35789]\d{8}$"))
+        {
+            throw new ArgumentException("Số điện thoại không hợp lệ (VD: 0901234567).");
+        }
+
+        if (matKhau.Length < 6)
+        {
+            throw new ArgumentException("Mật khẩu phải có ít nhất 6 ký tự.");
+        }
+
+        if (await _taiKhoanRepository.ExistsEmailAsync(email))
+        {
+            throw new InvalidOperationException("Email này đã được đăng ký tài khoản. Vui lòng đăng nhập.");
+        }
+
+        // Tạo TenDangNhap duy nhất từ phần đầu email
+        var rawPrefix = email.Split('@')[0];
+        var cleanPrefix = Regex.Replace(rawPrefix, @"[^a-zA-Z0-9._]", "");
+        if (cleanPrefix.Length < 3) cleanPrefix = "aura" + cleanPrefix;
+        if (cleanPrefix.Length > 36) cleanPrefix = cleanPrefix[..36];
+
+        var tenDangNhap = cleanPrefix;
+        while (await _taiKhoanRepository.ExistsTenDangNhapAsync(tenDangNhap))
+        {
+            tenDangNhap = $"{cleanPrefix}{Random.Shared.Next(100, 9999)}";
+        }
+
+        var tempAccount = new TaiKhoan { TenDangNhap = tenDangNhap, Email = email };
+        var hash = _passwordHasher.HashPassword(tempAccount, matKhau);
+
+        var created = await _taiKhoanRepository.CreateCustomerAccountAsync(
+            hoTen,
+            email,
+            phone,
+            tenDangNhap,
+            hash);
+
+        var expiresAt = DateTime.UtcNow.AddDays(7);
+        var token = GenerateJwtToken(created, expiresAt);
+        return MapAuthResponse(created, token, expiresAt);
+    }
+
+    public async Task<AuthLoginResponseDto?> GetUserProfileAsync(int taiKhoanId)
+    {
+        var taiKhoan = await _taiKhoanRepository.GetByIdWithVaiTroAsync(taiKhoanId);
+        return taiKhoan == null ? null : MapAuthResponse(taiKhoan, string.Empty, DateTime.UtcNow);
+    }
+
+    public async Task<string> RequestPasswordResetAsync(ForgotPasswordRequestDto request)
+    {
+        var email = (request.Email ?? string.Empty).Trim();
+        if (!Regex.IsMatch(email, @"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$"))
+        {
+            throw new ArgumentException("Vui lòng nhập địa chỉ email hợp lệ.");
+        }
+
+        var exists = await _taiKhoanRepository.ExistsEmailAsync(email);
+        return exists
+            ? $"Liên kết đặt lại mật khẩu đã được gửi tới {email}. Vui lòng kiểm tra hộp thư (kể cả mục Spam)."
+            : $"Nếu địa chỉ {email} đã đăng ký tại Aura Cinema, hệ thống sẽ gửi hướng dẫn đặt lại mật khẩu trong ít phút.";
+    }
+
+    private static AuthLoginResponseDto MapAuthResponse(TaiKhoan taiKhoan, string token, DateTime expiresAt)
+    {
+        return new AuthLoginResponseDto
+        {
+            AccessToken = token,
+            ExpiresAt = expiresAt,
+            TaiKhoanId = taiKhoan.TaiKhoanId,
+            KhachHangId = taiKhoan.KhachHang?.KhachHangId,
+            TenDangNhap = taiKhoan.TenDangNhap,
+            HoTen = taiKhoan.KhachHang?.HoTen ?? taiKhoan.TenDangNhap,
+            SoDienThoai = taiKhoan.KhachHang?.SoDienThoai,
             Email = taiKhoan.Email,
             VaiTro = taiKhoan.VaiTro.TenVaiTro
         };

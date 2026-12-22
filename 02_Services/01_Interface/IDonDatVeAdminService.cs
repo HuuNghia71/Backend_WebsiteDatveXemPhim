@@ -1,0 +1,11 @@
+using Backend_WebsiteDatveXemPhim._04_DOT;
+
+namespace Backend_WebsiteDatveXemPhim._02_Services._01_Interface;
+
+public interface IDonDatVeAdminService
+{
+    Task<AdminDonDatVeListResponseDto> GetAllAsync(string? search, string? trangThai, DateOnly? ngay);
+    Task<AdminDonDatVeItemDto?> GetByIdAsync(int donHangId);
+    Task<AdminDonDatVeItemDto> CheckInAsync(int donHangId, int? veId);
+    Task<(AdminDonDatVeItemDto Order, int? BroadcastSuatChieuId)> CancelOrderAsync(int donHangId);
+}
