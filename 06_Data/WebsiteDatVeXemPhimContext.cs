@@ -171,6 +171,14 @@ public partial class WebsiteDatVeXemPhimContext : DbContext
             entity.Property(e => e.TrangThai)
                 .HasMaxLength(30)
                 .HasDefaultValue("Cho thanh toan");
+            entity.Property(e => e.HoTenNguoiNhan)
+                .HasMaxLength(100);
+            entity.Property(e => e.SoDienThoaiNguoiNhan)
+                .HasMaxLength(15)
+                .IsUnicode(false);
+            entity.Property(e => e.EmailNguoiNhan)
+                .HasMaxLength(150)
+                .IsUnicode(false);
 
             entity.HasOne(d => d.KhachHang).WithMany(p => p.DonHangs)
                 .HasForeignKey(d => d.KhachHangId)

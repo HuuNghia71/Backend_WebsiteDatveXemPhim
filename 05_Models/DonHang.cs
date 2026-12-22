@@ -25,6 +25,12 @@ public partial class DonHang
 
     public string TrangThai { get; set; } = null!;
 
+    public string? HoTenNguoiNhan { get; set; }
+
+    public string? SoDienThoaiNguoiNhan { get; set; }
+
+    public string? EmailNguoiNhan { get; set; }
+
     public virtual ICollection<ChiTietDonHang> ChiTietDonHangs { get; set; } = new List<ChiTietDonHang>();
 
     public virtual ICollection<GiuGhe> GiuGhes { get; set; } = new List<GiuGhe>();
