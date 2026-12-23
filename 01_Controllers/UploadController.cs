@@ -13,7 +13,7 @@ public class UploadController : ControllerBase
         ".jpg", ".jpeg", ".png", ".webp", ".gif"
     };
 
-    private const long MaxFileSizeBytes = 5 * 1024 * 1024; // 5 MB
+    private const long MaxFileSizeBytes = 15 * 1024 * 1024; // 15 MB
 
     private readonly IWebHostEnvironment _env;
 
@@ -49,7 +49,7 @@ public class UploadController : ControllerBase
 
         if (file.Length > MaxFileSizeBytes)
         {
-            return BadRequest(new { message = "Dung lượng ảnh tối đa là 5 MB." });
+            return BadRequest(new { message = "Dung lượng ảnh tối đa là 15 MB." });
         }
 
         var extension = Path.GetExtension(file.FileName);

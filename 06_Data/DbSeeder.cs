@@ -27,6 +27,17 @@ public static class DbSeeder
                 BEGIN
                     ALTER TABLE dbo.Phim ADD AnhNen VARCHAR(500) NULL;
                 END
+                IF EXISTS (
+                    SELECT 1 FROM sys.check_constraints
+                    WHERE name = 'CK_SanPham_Loai'
+                      AND parent_object_id = OBJECT_ID('dbo.SanPham')
+                      AND definition NOT LIKE '%Qua uu dai%'
+                )
+                BEGIN
+                    ALTER TABLE dbo.SanPham DROP CONSTRAINT CK_SanPham_Loai;
+                    ALTER TABLE dbo.SanPham WITH CHECK ADD CONSTRAINT CK_SanPham_Loai
+                        CHECK (LoaiSanPham IN (N'Bap', N'Nuoc', N'Do an', N'Qua uu dai', N'Khac'));
+                END
                 """);
 
             var adminRole = await context.VaiTros

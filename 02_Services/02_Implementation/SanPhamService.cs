@@ -294,8 +294,9 @@ public class SanPhamService : ISanPhamService
             "bap" or "bắp" or "bắp rang" => "Bap",
             "nuoc" or "nước" or "nước uống" => "Nuoc",
             "do an" or "đồ ăn" or "đồ ăn nhẹ" => "Do an",
+            "qua uu dai" or "quà ưu đãi" or "qua tang" or "quà tặng" or "qua" => "Qua uu dai",
             "khac" or "khác" => "Khac",
-            _ => throw new ArgumentException("Loại sản phẩm không hợp lệ (chỉ chấp nhận: Bap, Nuoc, Do an, Khac).")
+            _ => throw new ArgumentException("Loại sản phẩm không hợp lệ (chỉ chấp nhận: Bap, Nuoc, Do an, Qua uu dai, Khac).")
         };
     }
 

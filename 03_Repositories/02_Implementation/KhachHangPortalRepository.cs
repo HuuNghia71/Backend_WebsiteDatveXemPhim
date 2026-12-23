@@ -544,7 +544,8 @@ public class KhachHangPortalRepository : IKhachHangPortalRepository
 
     private static KhachHangPromoItemDto MapPromo(KhuyenMai km)
     {
-        var isPercent = km.LoaiGiamGia.Contains("phan", StringComparison.OrdinalIgnoreCase) ||
+        var isPercent = string.Equals(km.LoaiGiamGia, "PERCENT", StringComparison.OrdinalIgnoreCase) ||
+                        km.LoaiGiamGia.Contains("phan", StringComparison.OrdinalIgnoreCase) ||
                         km.LoaiGiamGia.Contains("%", StringComparison.OrdinalIgnoreCase);
 
         var condParts = new List<string>();
