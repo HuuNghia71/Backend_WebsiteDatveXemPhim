@@ -56,6 +56,7 @@ builder.Services.AddScoped<IGiuGheRepository, GiuGheRepository>();
 builder.Services.AddScoped<IThanhToanRepository, ThanhToanRepository>();
 builder.Services.AddScoped<IDonDatVeAdminRepository, DonDatVeAdminRepository>();
 builder.Services.AddScoped<IKhachHangPortalRepository, KhachHangPortalRepository>();
+builder.Services.AddScoped<IThanhToanAdminRepository, ThanhToanAdminRepository>();
 
 // ================= Service =================
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -68,6 +69,7 @@ builder.Services.AddScoped<IGiuGheService, GiuGheService>();
 builder.Services.AddScoped<IThanhToanService, ThanhToanService>();
 builder.Services.AddScoped<IDonDatVeAdminService, DonDatVeAdminService>();
 builder.Services.AddScoped<IKhachHangPortalService, KhachHangPortalService>();
+builder.Services.AddScoped<IThanhToanAdminService, ThanhToanAdminService>();
 builder.Services.AddHttpClient<MoMoGatewayService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(12);
