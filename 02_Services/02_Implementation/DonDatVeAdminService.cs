@@ -24,13 +24,13 @@ public class DonDatVeAdminService : IDonDatVeAdminService
         return _repository.GetByIdAsync(donHangId);
     }
 
-    public Task<AdminDonDatVeItemDto> CheckInAsync(int donHangId, int? veId)
+    public Task<AdminDonDatVeItemDto> CheckInAsync(int donHangId, int? veId, bool forceOverride = false)
     {
         if (donHangId <= 0)
         {
             throw new ArgumentException("Mã đơn hàng không hợp lệ.");
         }
-        return _repository.CheckInAsync(donHangId, veId);
+        return _repository.CheckInAsync(donHangId, veId, forceOverride);
     }
 
     public Task<(AdminDonDatVeItemDto Order, int? BroadcastSuatChieuId)> CancelOrderAsync(int donHangId)

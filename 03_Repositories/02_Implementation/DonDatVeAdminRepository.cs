@@ -10,6 +10,7 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
 {
     private const decimal DefaultVipSurcharge = 25000m;
     private const decimal DefaultDoiExtra = 10000m;
+    private const int EarlyCheckInWindowMinutes = 60;
     private readonly WebsiteDatVeXemPhimContext _context;
 
     public DonDatVeAdminRepository(WebsiteDatVeXemPhimContext context)
@@ -46,7 +47,7 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
             return false;
         }).ToList();
 
-        var mappedAll = validOrders.Select(MapOrder).ToList();
+        var mappedAll = validOrders.Select(d => MapOrder(d, now)).ToList();
 
         // Tính KPI tổng quan (theo toàn bộ đơn hoặc hôm nay)
         var today = DateTime.Today;
@@ -113,13 +114,15 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
     public async Task<AdminDonDatVeItemDto?> GetByIdAsync(int donHangId)
     {
         var order = await LoadOrdersQuery().FirstOrDefaultAsync(d => d.DonHangId == donHangId);
-        return order == null ? null : MapOrder(order);
+        return order == null ? null : MapOrder(order, DateTime.Now);
     }
 
-    public async Task<AdminDonDatVeItemDto> CheckInAsync(int donHangId, int? veId)
+    public async Task<AdminDonDatVeItemDto> CheckInAsync(int donHangId, int? veId, bool forceOverride = false)
     {
+        var now = DateTime.Now;
         var donHang = await _context.DonHangs
             .Include(d => d.Ves)
+                .ThenInclude(v => v.SuatChieu)
             .FirstOrDefaultAsync(d => d.DonHangId == donHangId)
             ?? throw new KeyNotFoundException("Không tìm thấy đơn đặt vé.");
 
@@ -131,6 +134,22 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
         if (donHang.Ves.Count == 0)
         {
             throw new InvalidOperationException("Đơn hàng này không có vé hợp lệ để soát.");
+        }
+
+        var suatChieu = donHang.Ves.FirstOrDefault()?.SuatChieu;
+        var (checkInState, warningMessage) = EvaluateCheckInEligibility(suatChieu, now);
+
+        // Chặn cứng: suất chiếu đã hủy, vé đã quá giờ kết thúc, hoặc khác ngày chiếu (vé ngày mai/tương lai)
+        if (checkInState is "BLOCKED_CANCELLED_SHOWTIME" or "BLOCKED_EXPIRED" or "BLOCKED_WRONG_DATE")
+        {
+            throw new InvalidOperationException(warningMessage ?? "Vé không đủ điều kiện soát vé tại thời điểm này.");
+        }
+
+        // Cảnh báo mềm: quá sớm (> 60 phút trong cùng ngày) hoặc vào trễ khi phim đang chiếu -> yêu cầu xác nhận đặc cách
+        if ((checkInState is "WARN_TOO_EARLY" or "WARN_LATE") && !forceOverride)
+        {
+            throw new InvalidOperationException(
+                $"{warningMessage} Vui lòng xác nhận đặc cách để tiếp tục soát vé.");
         }
 
         if (veId.HasValue && veId.Value > 0)
@@ -178,9 +197,11 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
 
         try
         {
+            var now = DateTime.Now;
             var donHang = await _context.DonHangs
                 .AsSplitQuery()
                 .Include(d => d.Ves)
+                    .ThenInclude(v => v.SuatChieu)
                 .Include(d => d.GiuGhes)
                 .Include(d => d.ThanhToans)
                 .Include(d => d.ChiTietDonHangs)
@@ -202,6 +223,19 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
             if (donHang.Ves.Any(v => string.Equals(v.TrangThai, "Da su dung", StringComparison.OrdinalIgnoreCase)))
             {
                 throw new InvalidOperationException("Không thể hủy đơn hàng đã soát vé / check-in vào rạp.");
+            }
+
+            var suatChieu = donHang.Ves.FirstOrDefault()?.SuatChieu;
+            var isShowtimeCancelled = IsShowtimeCancelled(suatChieu?.TrangThai);
+            if (suatChieu != null && !isShowtimeCancelled && suatChieu.ThoiGianBatDau <= now)
+            {
+                if (now > suatChieu.ThoiGianKetThuc)
+                {
+                    throw new InvalidOperationException(
+                        $"Suất chiếu đã kết thúc lúc {suatChieu.ThoiGianKetThuc:HH:mm dd/MM/yyyy}, không thể hủy đơn và hoàn tồn kho.");
+                }
+                throw new InvalidOperationException(
+                    $"Suất chiếu đã bắt đầu lúc {suatChieu.ThoiGianBatDau:HH:mm dd/MM/yyyy}, không thể hủy đơn đặt vé.");
             }
 
             var wasPaid = true;
@@ -304,7 +338,7 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
             .Include(d => d.ThanhToans);
     }
 
-    private static AdminDonDatVeItemDto MapOrder(DonHang d)
+    private static AdminDonDatVeItemDto MapOrder(DonHang d, DateTime now)
     {
         var isGuestAccount = string.Equals(d.KhachHang?.TaiKhoan?.TenDangNhap, "khachvanglai", StringComparison.OrdinalIgnoreCase);
 
@@ -319,6 +353,9 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
             : (isGuestAccount ? "Chưa nhập email" : (d.KhachHang?.TaiKhoan?.Email ?? "—"));
 
         var suatChieu = d.Ves.FirstOrDefault()?.SuatChieu ?? d.GiuGhes.FirstOrDefault()?.SuatChieu;
+        var isPaidOrder = string.Equals(d.TrangThai, "Da thanh toan", StringComparison.OrdinalIgnoreCase);
+        var isShowtimeCancelled = IsShowtimeCancelled(suatChieu?.TrangThai);
+        var isShowtimeEnded = suatChieu != null && now > suatChieu.ThoiGianKetThuc;
 
         var latestPayment = d.ThanhToans
             .OrderByDescending(t => string.Equals(t.TrangThai, "Thanh cong", StringComparison.OrdinalIgnoreCase))
@@ -332,15 +369,26 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
             ticketList = d.Ves
                 .OrderBy(v => v.Ghe?.HangGhe)
                 .ThenBy(v => v.Ghe?.CotGhe)
-                .Select(v => new AdminDonDatVeTicketDto
+                .Select(v =>
                 {
-                    VeId = v.VeId,
-                    MaVe = v.MaVe,
-                    MaQr = v.MaQr,
-                    TenGhe = v.Ghe?.TenGhe ?? "",
-                    TenLoaiGhe = NormalizeSeatType(v.Ghe?.LoaiGhe?.TenLoaiGhe),
-                    GiaVe = v.GiaVe,
-                    TrangThai = v.TrangThai
+                    var effectiveStatus = v.TrangThai;
+                    if (isPaidOrder &&
+                        isShowtimeEnded &&
+                        string.Equals(v.TrangThai, "Con hieu luc", StringComparison.OrdinalIgnoreCase))
+                    {
+                        effectiveStatus = "Het han";
+                    }
+
+                    return new AdminDonDatVeTicketDto
+                    {
+                        VeId = v.VeId,
+                        MaVe = v.MaVe,
+                        MaQr = v.MaQr,
+                        TenGhe = v.Ghe?.TenGhe ?? "",
+                        TenLoaiGhe = NormalizeSeatType(v.Ghe?.LoaiGhe?.TenLoaiGhe),
+                        GiaVe = v.GiaVe,
+                        TrangThai = effectiveStatus
+                    };
                 })
                 .ToList();
         }
@@ -381,8 +429,10 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
             })
             .ToList();
 
+        var totalTickets = ticketList.Count;
         var validCount = ticketList.Count(t => string.Equals(t.TrangThai, "Con hieu luc", StringComparison.OrdinalIgnoreCase));
         var usedCount = ticketList.Count(t => string.Equals(t.TrangThai, "Da su dung", StringComparison.OrdinalIgnoreCase));
+        var expiredCount = ticketList.Count(t => string.Equals(t.TrangThai, "Het han", StringComparison.OrdinalIgnoreCase));
 
         string ticketSummaryStatus;
         if (string.Equals(d.TrangThai, "Da huy", StringComparison.OrdinalIgnoreCase))
@@ -393,9 +443,17 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
         {
             ticketSummaryStatus = "Cho thanh toan";
         }
-        else if (usedCount > 0 && validCount == 0)
+        else if (usedCount > 0 && validCount == 0 && expiredCount == 0)
         {
             ticketSummaryStatus = "Da su dung";
+        }
+        else if (usedCount > 0 && (validCount > 0 || expiredCount > 0))
+        {
+            ticketSummaryStatus = "Da soat mot phan";
+        }
+        else if (expiredCount > 0 && validCount == 0)
+        {
+            ticketSummaryStatus = "Het han";
         }
         else if (validCount > 0)
         {
@@ -404,6 +462,43 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
         else
         {
             ticketSummaryStatus = "Da huy";
+        }
+
+        // Đánh giá điều kiện soát vé tại thời điểm hiện tại
+        string checkInState = "NOT_APPLICABLE";
+        string? checkInWarning = null;
+        if (isPaidOrder && validCount > 0)
+        {
+            (checkInState, checkInWarning) = EvaluateCheckInEligibility(suatChieu, now);
+        }
+        else if (isPaidOrder && expiredCount > 0 && usedCount == 0)
+        {
+            checkInState = "BLOCKED_EXPIRED";
+            checkInWarning = suatChieu != null
+                ? $"Suất chiếu đã kết thúc lúc {suatChieu.ThoiGianKetThuc:HH:mm dd/MM/yyyy} — vé đã hết hiệu lực, không thể soát vé."
+                : "Suất chiếu đã kết thúc — vé đã hết hiệu lực.";
+        }
+
+        // Đánh giá điều kiện hủy đơn
+        bool canCancel = false;
+        string? cancelBlockReason = null;
+        if (!isPaidOrder || d.Ves.Count == 0)
+        {
+            cancelBlockReason = "Chỉ áp dụng hủy đơn đối với đơn đã thanh toán.";
+        }
+        else if (usedCount > 0)
+        {
+            cancelBlockReason = "Đơn đã có vé soát vào rạp nên không thể hủy.";
+        }
+        else if (suatChieu != null && !isShowtimeCancelled && suatChieu.ThoiGianBatDau <= now)
+        {
+            cancelBlockReason = isShowtimeEnded
+                ? $"Suất chiếu đã kết thúc lúc {suatChieu.ThoiGianKetThuc:HH:mm dd/MM/yyyy}, không thể hủy đơn."
+                : $"Suất chiếu đang diễn ra (từ {suatChieu.ThoiGianBatDau:HH:mm}), không thể hủy đơn.";
+        }
+        else
+        {
+            canCancel = true;
         }
 
         return new AdminDonDatVeItemDto
@@ -419,8 +514,11 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
             SuatChieuId = suatChieu?.SuatChieuId ?? 0,
             TenPhim = suatChieu?.Phim?.TenPhim ?? "Chưa xác định phim",
             Poster = suatChieu?.Phim?.Poster,
+            GioiHanDoTuoi = FormatAgeRating(suatChieu?.Phim?.GioiHanDoTuoi),
             TenPhong = suatChieu?.PhongChieu?.TenPhong ?? "—",
             ThoiGianBatDau = suatChieu?.ThoiGianBatDau,
+            ThoiGianKetThuc = suatChieu?.ThoiGianKetThuc,
+            TrangThaiSuatChieu = suatChieu?.TrangThai ?? string.Empty,
             TongTienVe = d.TongTienVe,
             TongTienSanPham = d.TongTienSanPham,
             TienGiam = d.TienGiam,
@@ -430,11 +528,93 @@ public class DonDatVeAdminRepository : IDonDatVeAdminRepository
             TrangThaiThanhToan = latestPayment?.TrangThai ?? d.TrangThai,
             NgayThanhToan = latestPayment?.NgayThanhToan,
             TrangThaiVeTongHop = ticketSummaryStatus,
+            TongSoVe = totalTickets,
             SoVeConHieuLuc = validCount,
             SoVeDaSuDung = usedCount,
+            TrangThaiSoatVe = checkInState,
+            CanhBaoSoatVe = checkInWarning,
+            CoTheHuyDon = canCancel,
+            LyDoKhongTheHuy = cancelBlockReason,
             Ves = ticketList,
             Concessions = concessions
         };
+    }
+
+    private static (string State, string? Message) EvaluateCheckInEligibility(SuatChieu? suatChieu, DateTime now)
+    {
+        if (suatChieu == null)
+        {
+            return ("NOT_APPLICABLE", "Không tìm thấy thông tin suất chiếu của đơn hàng.");
+        }
+
+        if (IsShowtimeCancelled(suatChieu.TrangThai))
+        {
+            return (
+                "BLOCKED_CANCELLED_SHOWTIME",
+                "Suất chiếu này đã bị hủy hoặc ngừng chiếu — không thể soát vé, vui lòng hủy đơn và hoàn tiền cho khách."
+            );
+        }
+
+        if (now > suatChieu.ThoiGianKetThuc)
+        {
+            return (
+                "BLOCKED_EXPIRED",
+                $"Suất chiếu đã kết thúc lúc {suatChieu.ThoiGianKetThuc:HH:mm dd/MM/yyyy} — vé đã hết hiệu lực, không thể soát vé."
+            );
+        }
+
+        if (suatChieu.ThoiGianBatDau.Date > now.Date)
+        {
+            return (
+                "BLOCKED_WRONG_DATE",
+                $"Vé thuộc suất chiếu ngày {suatChieu.ThoiGianBatDau:dd/MM/yyyy} lúc {suatChieu.ThoiGianBatDau:HH:mm} (không phải hôm nay) — chặn soát vé để tránh soát nhầm ngày."
+            );
+        }
+
+        if (now > suatChieu.ThoiGianBatDau)
+        {
+            var lateDuration = FormatDurationVi(now - suatChieu.ThoiGianBatDau);
+            return (
+                "WARN_LATE",
+                $"Phim đã bắt đầu chiếu được {lateDuration} (từ {suatChieu.ThoiGianBatDau:HH:mm}). Hãy kiểm tra trước khi xác nhận cho khách vào rạp trễ."
+            );
+        }
+
+        if (now < suatChieu.ThoiGianBatDau.AddMinutes(-EarlyCheckInWindowMinutes))
+        {
+            var earlyDuration = FormatDurationVi(suatChieu.ThoiGianBatDau - now);
+            return (
+                "WARN_TOO_EARLY",
+                $"Chưa tới giờ mở cửa soát vé (mở trước {EarlyCheckInWindowMinutes} phút). Còn {earlyDuration} mới tới suất chiếu lúc {suatChieu.ThoiGianBatDau:HH:mm}."
+            );
+        }
+
+        return ("READY", null);
+    }
+
+    private static bool IsShowtimeCancelled(string? trangThai)
+    {
+        if (string.IsNullOrWhiteSpace(trangThai)) return false;
+        var lower = trangThai.Trim().ToLowerInvariant();
+        return lower.Contains("huy") || lower.Contains("hủy") || lower.Contains("ngung") || lower.Contains("ngừng");
+    }
+
+    private static string FormatDurationVi(TimeSpan span)
+    {
+        var totalMinutes = Math.Max(1, (int)Math.Round(span.TotalMinutes));
+        if (totalMinutes < 60)
+        {
+            return $"{totalMinutes} phút";
+        }
+        var hours = totalMinutes / 60;
+        var mins = totalMinutes % 60;
+        return mins == 0 ? $"{hours} giờ" : $"{hours} giờ {mins} phút";
+    }
+
+    private static string FormatAgeRating(int? ageLimit)
+    {
+        if (!ageLimit.HasValue || ageLimit.Value <= 0) return "P";
+        return $"T{ageLimit.Value}";
     }
 
     private static string NormalizeSeatType(string? raw)

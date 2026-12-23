@@ -72,6 +72,9 @@ public class PhimRepository : IPhimRepository
             .Include(p => p.TheLoais)
             .Include(p => p.DanhGia)
             .Include(p => p.SuatChieus)
+                .ThenInclude(s => s.Ves)
+            .Include(p => p.SuatChieus)
+                .ThenInclude(s => s.GiuGhes)
             .FirstOrDefaultAsync(p => p.PhimId == id);
     }
 

@@ -60,7 +60,7 @@ public class DonDatVeAdminController : ControllerBase
     {
         try
         {
-            var updated = await _service.CheckInAsync(donHangId, request?.VeId);
+            var updated = await _service.CheckInAsync(donHangId, request?.VeId, request?.ForceOverride ?? false);
             return Ok(updated);
         }
         catch (KeyNotFoundException ex)

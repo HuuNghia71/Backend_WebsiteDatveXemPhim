@@ -128,6 +128,17 @@ public class SuatChieuService : ISuatChieuService
         var endTime = request.ThoiGianBatDau.AddMinutes(phim.ThoiLuong);
         var endWithBuffer = endTime.AddMinutes(CleanupBufferMinutes);
 
+        if (!request.ExcludeSuatChieuId.HasValue && request.ThoiGianBatDau < DateTime.Now)
+        {
+            return new CheckSuatChieuConflictResponseDto
+            {
+                HasConflict = true,
+                Message = "Không thể tạo suất chiếu có thời gian bắt đầu trong quá khứ.",
+                ThoiGianKetThuc = endTime,
+                ThoiGianKetThucDonPhong = endWithBuffer
+            };
+        }
+
         if (!phong.TrangThai)
         {
             return new CheckSuatChieuConflictResponseDto
@@ -259,22 +270,97 @@ public class SuatChieuService : ISuatChieuService
 
         ValidatePrices(request);
 
+        var now = DateTime.Now;
         var normalizedStatus = NormalizeTrangThai(request.TrangThai);
 
-        var hasActiveTickets = entity.Ves.Any(v =>
+        var activeTickets = entity.Ves.Where(v =>
             !string.Equals(v.TrangThai, "Da huy", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(v.TrangThai, "Hoan tien", StringComparison.OrdinalIgnoreCase));
+            !string.Equals(v.TrangThai, "Hoan tien", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var hasActiveTickets = activeTickets.Count > 0;
+        var hasCheckedInTickets = activeTickets.Any(v =>
+            string.Equals(v.TrangThai, "Da su dung", StringComparison.OrdinalIgnoreCase));
+        var activeHoldsCount = entity.GiuGhes.Count(h => h.ThoiGianHetHan > now);
+        var hasActiveHolds = activeHoldsCount > 0;
 
-        if (hasActiveTickets &&
-            (entity.PhimId != request.PhimId ||
-             entity.PhongChieuId != request.PhongChieuId ||
-             entity.ThoiGianBatDau != request.ThoiGianBatDau))
+        var newVipPrice = request.GiaVeVip ?? CalculateDefaultVipPrice(request.GiaVeCoBan);
+        var newDoiPrice = request.GiaVeDoi ?? CalculateDefaultDoiPrice(request.GiaVeCoBan);
+        var currentVipPrice = entity.GiaVeVip ?? CalculateDefaultVipPrice(entity.GiaVeCoBan);
+        var currentDoiPrice = entity.GiaVeDoi ?? CalculateDefaultDoiPrice(entity.GiaVeCoBan);
+
+        var scheduleChanged =
+            entity.PhimId != request.PhimId ||
+            entity.PhongChieuId != request.PhongChieuId ||
+            entity.ThoiGianBatDau != request.ThoiGianBatDau;
+
+        var priceChanged =
+            entity.GiaVeCoBan != request.GiaVeCoBan ||
+            currentVipPrice != newVipPrice ||
+            currentDoiPrice != newDoiPrice;
+
+        // 1. Suất chiếu đã kết thúc -> không cho chỉnh sửa lịch/giá hoặc mở bán/hủy lại
+        if (entity.ThoiGianKetThuc < now)
         {
-            throw new InvalidOperationException(
-                "Suất chiếu này đã có khách đặt vé nên không thể đổi phim, phòng chiếu hoặc giờ chiếu.");
+            if (scheduleChanged || priceChanged || normalizedStatus != "Hoan tat")
+            {
+                throw new InvalidOperationException(
+                    $"Suất chiếu đã kết thúc lúc {entity.ThoiGianKetThuc:HH:mm dd/MM/yyyy}, không thể chỉnh sửa, hủy hoặc mở bán lại.");
+            }
         }
 
-        if (normalizedStatus != "Da huy")
+        // 2. Suất chiếu đang diễn ra -> không cho đổi lịch/giá
+        if (entity.ThoiGianBatDau <= now && now <= entity.ThoiGianKetThuc && (scheduleChanged || priceChanged))
+        {
+            throw new InvalidOperationException(
+                "Suất chiếu đang diễn ra, không thể thay đổi phim, phòng chiếu, giờ chiếu hoặc giá vé.");
+        }
+
+        // 3. Không cho đổi giờ bắt đầu về quá khứ
+        if (request.ThoiGianBatDau != entity.ThoiGianBatDau && request.ThoiGianBatDau < now)
+        {
+            throw new InvalidOperationException(
+                "Không thể đổi thời gian bắt đầu suất chiếu về thời điểm trong quá khứ.");
+        }
+
+        // 4. Đã có vé hiệu lực hoặc đang có khách giữ ghế -> khóa lịch chiếu
+        if ((hasActiveTickets || hasActiveHolds) && scheduleChanged)
+        {
+            throw new InvalidOperationException(
+                "Suất chiếu này đang có khách đặt vé hoặc giữ ghế nên không thể đổi phim, phòng chiếu hoặc giờ chiếu.");
+        }
+
+        // 5. Đang có khách giữ ghế ở Bước 3 -> tạm khóa đổi giá vé để tránh lệch tiền thanh toán
+        if (hasActiveHolds && priceChanged)
+        {
+            throw new InvalidOperationException(
+                $"Đang có {activeHoldsCount} ghế được khách giữ chuẩn bị thanh toán, tạm thời không thể thay đổi giá vé. Vui lòng thử lại sau vài phút.");
+        }
+
+        // 6. Chặn chuyển sang "Đã hủy" nếu đã có vé soát vào rạp / còn vé chưa hủy / đang giữ ghế
+        if (normalizedStatus == "Da huy" && !string.Equals(entity.TrangThai, "Da huy", StringComparison.OrdinalIgnoreCase))
+        {
+            if (hasCheckedInTickets)
+            {
+                throw new InvalidOperationException(
+                    "Không thể hủy suất chiếu vì đã có khách soát vé vào rạp.");
+            }
+            if (hasActiveTickets)
+            {
+                throw new InvalidOperationException(
+                    $"Không thể hủy suất chiếu vì vẫn còn {activeTickets.Count} vé đã thanh toán. Vui lòng hủy và hoàn tiền các đơn ở mục Quản lý Đơn đặt vé trước.");
+            }
+            if (hasActiveHolds)
+            {
+                throw new InvalidOperationException(
+                    $"Đang có {activeHoldsCount} ghế được khách giữ tạm thời. Vui lòng chuyển sang \"Đã đóng\" hoặc chờ hết 5 phút giữ ghế trước khi hủy.");
+            }
+        }
+
+        var needsConflictCheck =
+            normalizedStatus != "Da huy" &&
+            (scheduleChanged || normalizedStatus == "Dang mo ban");
+
+        if (needsConflictCheck)
         {
             var conflictCheck = await CheckConflictAsync(new CheckSuatChieuConflictRequestDto
             {
@@ -291,7 +377,7 @@ public class SuatChieuService : ISuatChieuService
 
             entity.ThoiGianKetThuc = conflictCheck.ThoiGianKetThuc;
         }
-        else
+        else if (scheduleChanged)
         {
             var phim = await _suatChieuRepository.GetPhimByIdAsync(request.PhimId)
                 ?? throw new KeyNotFoundException("Không tìm thấy phim đã chọn.");
@@ -302,8 +388,8 @@ public class SuatChieuService : ISuatChieuService
         entity.PhongChieuId = request.PhongChieuId;
         entity.ThoiGianBatDau = request.ThoiGianBatDau;
         entity.GiaVeCoBan = request.GiaVeCoBan;
-        entity.GiaVeVip = request.GiaVeVip ?? CalculateDefaultVipPrice(request.GiaVeCoBan);
-        entity.GiaVeDoi = request.GiaVeDoi ?? CalculateDefaultDoiPrice(request.GiaVeCoBan);
+        entity.GiaVeVip = newVipPrice;
+        entity.GiaVeDoi = newDoiPrice;
         entity.TrangThai = normalizedStatus;
 
         await _suatChieuRepository.SaveChangesAsync();
@@ -317,16 +403,25 @@ public class SuatChieuService : ISuatChieuService
         var entity = await _suatChieuRepository.GetByIdWithDetailsAsync(id)
             ?? throw new KeyNotFoundException("Không tìm thấy suất chiếu.");
 
+        var now = DateTime.Now;
+
         if (entity.Ves.Count > 0)
         {
             throw new InvalidOperationException(
-                $"Không thể xóa suất chiếu này vì đã có {entity.Ves.Count} vé liên kết. Hãy chuyển trạng thái sang \"Đã hủy\".");
+                $"Không thể xóa suất chiếu này vì đã có {entity.Ves.Count} vé liên kết. Hãy chuyển trạng thái sang \"Đã hủy\" (sau khi đã hủy các đơn vé).");
         }
 
-        if (entity.GiuGhes.Count > 0)
+        if (entity.ThoiGianBatDau <= now && now <= entity.ThoiGianKetThuc)
         {
             throw new InvalidOperationException(
-                "Không thể xóa suất chiếu vì đang có khách giữ ghế. Vui lòng thử lại sau hoặc chuyển trạng thái sang \"Đã hủy\".");
+                "Không thể xóa suất chiếu đang diễn ra.");
+        }
+
+        var activeHoldsCount = entity.GiuGhes.Count(h => h.ThoiGianHetHan > now);
+        if (activeHoldsCount > 0)
+        {
+            throw new InvalidOperationException(
+                $"Không thể xóa suất chiếu vì đang có {activeHoldsCount} ghế được khách giữ tạm thời. Vui lòng thử lại sau vài phút.");
         }
 
         await _suatChieuRepository.DeleteAsync(entity);
@@ -359,19 +454,19 @@ public class SuatChieuService : ISuatChieuService
 
     private static void ValidatePrices(CreateUpdateSuatChieuDto request)
     {
-        if (request.GiaVeCoBan < 0)
+        if (request.GiaVeCoBan < 10000m)
         {
-            throw new ArgumentException("Giá vé cơ bản phải lớn hơn hoặc bằng 0.");
+            throw new ArgumentException("Giá vé Thường (cơ bản) phải từ 10,000đ trở lên.");
         }
 
-        if (request.GiaVeVip.HasValue && request.GiaVeVip.Value < 0)
+        if (request.GiaVeVip.HasValue && request.GiaVeVip.Value < request.GiaVeCoBan)
         {
-            throw new ArgumentException("Giá ghế VIP phải lớn hơn hoặc bằng 0.");
+            throw new ArgumentException("Giá ghế VIP không được thấp hơn giá vé Thường.");
         }
 
-        if (request.GiaVeDoi.HasValue && request.GiaVeDoi.Value < 0)
+        if (request.GiaVeDoi.HasValue && request.GiaVeDoi.Value < request.GiaVeCoBan)
         {
-            throw new ArgumentException("Giá ghế Đôi phải lớn hơn hoặc bằng 0.");
+            throw new ArgumentException("Giá ghế Đôi không được thấp hơn giá vé Thường.");
         }
     }
 

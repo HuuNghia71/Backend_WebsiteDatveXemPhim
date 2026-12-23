@@ -180,6 +180,13 @@ public class PhimService : IPhimService
             throw new ArgumentException("Có thể loại không tồn tại trong hệ thống.");
         }
 
+        var hiddenGenres = theLoais.Where(t => !t.TrangThai).Select(t => t.TenTheLoai).ToList();
+        if (hiddenGenres.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Không thể gán thể loại đang bị ẩn cho phim mới: {string.Join(", ", hiddenGenres)}.");
+        }
+
         var entity = new Phim
         {
             TenPhim = request.TenPhim.Trim(),
@@ -215,6 +222,54 @@ public class PhimService : IPhimService
         if (theLoais.Count != distinctGenreIds.Count)
         {
             throw new ArgumentException("Có thể loại không tồn tại trong hệ thống.");
+        }
+
+        var existingGenreIds = entity.TheLoais.Select(t => t.TheLoaiId).ToHashSet();
+        var newlyAddedHiddenGenres = theLoais
+            .Where(t => !t.TrangThai && !existingGenreIds.Contains(t.TheLoaiId))
+            .Select(t => t.TenTheLoai)
+            .ToList();
+        if (newlyAddedHiddenGenres.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Không thể gán thêm thể loại đang bị ẩn: {string.Join(", ", newlyAddedHiddenGenres)}.");
+        }
+
+        var now = DateTime.Now;
+        var upcomingActiveShowtimes = entity.SuatChieus
+            .Where(s =>
+                !string.Equals(s.TrangThai, "Da huy", StringComparison.OrdinalIgnoreCase) &&
+                s.ThoiGianKetThuc > now)
+            .ToList();
+
+        if (normalizedStatus == "Ngung chieu" && upcomingActiveShowtimes.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Không thể chuyển phim \"{entity.TenPhim}\" sang \"Ngừng chiếu\" vì vẫn còn {upcomingActiveShowtimes.Count} suất chiếu chưa kết thúc. Vui lòng hủy hoặc chờ các suất chiếu hoàn tất trước.");
+        }
+
+        if (request.ThoiLuong != entity.ThoiLuong && upcomingActiveShowtimes.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Không thể đổi thời lượng phim từ {entity.ThoiLuong} phút sang {request.ThoiLuong} phút vì đang có {upcomingActiveShowtimes.Count} suất chiếu chưa kết thúc (sẽ làm lệch giờ kết thúc và trùng lịch phòng chiếu).");
+        }
+
+        var oldAge = entity.GioiHanDoTuoi ?? 0;
+        var newAge = request.GioiHanDoTuoi ?? 0;
+        if (newAge > oldAge && upcomingActiveShowtimes.Count > 0)
+        {
+            var hasUpcomingBookings = upcomingActiveShowtimes.Any(s =>
+                s.Ves.Any(v =>
+                    !string.Equals(v.TrangThai, "Da huy", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(v.TrangThai, "Hoan tien", StringComparison.OrdinalIgnoreCase)) ||
+                s.GiuGhes.Any(h => h.ThoiGianHetHan > now));
+
+            if (hasUpcomingBookings)
+            {
+                var oldLabel = oldAge == 0 ? "P" : $"T{oldAge}";
+                throw new InvalidOperationException(
+                    $"Không thể nâng giới hạn độ tuổi từ {oldLabel} lên T{newAge} vì phim đang có vé đã bán hoặc ghế đang giữ ở các suất chưa chiếu.");
+            }
         }
 
         entity.TenPhim = request.TenPhim.Trim();

@@ -102,6 +102,22 @@ public class PhongChieuService : IPhongChieuService
             throw new InvalidOperationException($"Phòng chiếu \"{tenPhong}\" đã tồn tại.");
         }
 
+        var now = DateTime.Now;
+        if (room.TrangThai && !request.TrangThai)
+        {
+            var upcomingShowtimes = room.SuatChieus
+                .Where(s =>
+                    !string.Equals(s.TrangThai, "Da huy", StringComparison.OrdinalIgnoreCase) &&
+                    s.ThoiGianKetThuc > now)
+                .ToList();
+
+            if (upcomingShowtimes.Count > 0)
+            {
+                throw new InvalidOperationException(
+                    $"Không thể chuyển phòng \"{room.TenPhong}\" sang Bảo trì vì đang có {upcomingShowtimes.Count} suất chiếu chưa kết thúc. Vui lòng hủy hoặc đổi lịch các suất chiếu trước.");
+            }
+        }
+
         var loaiGhes = await _phongChieuRepository.EnsureAndGetLoaiGhesAsync();
         var defaultStandardId = ResolveDefaultRoleId(loaiGhes, "thuong");
 
@@ -114,7 +130,7 @@ public class PhongChieuService : IPhongChieuService
             room.SoCot = request.SoCot;
             room.TrangThai = request.TrangThai;
 
-            await RenumberSeatsSafelyAsync(room);
+            await RenumberSeatsSafelyAsync(room, now);
         });
 
         var reloaded = await _phongChieuRepository.GetByIdWithSeatsAsync(id) ?? room;
@@ -128,6 +144,7 @@ public class PhongChieuService : IPhongChieuService
 
         ValidateDimensions(request.SoHang, request.SoCot);
 
+        var now = DateTime.Now;
         var loaiGhes = await _phongChieuRepository.EnsureAndGetLoaiGhesAsync();
         var validLoaiGheIds = loaiGhes.Select(l => l.LoaiGheId).ToHashSet();
         var defaultStandardId = ResolveDefaultRoleId(loaiGhes, "thuong");
@@ -150,6 +167,24 @@ public class PhongChieuService : IPhongChieuService
                     continue;
                 }
 
+                var isSeatLocked = HasActiveUpcomingTicketOrHold(existingSeat, now);
+
+                // Không cho tắt ghế thành lối đi nếu ghế đang có vé chưa chiếu hoặc đang được khách giữ
+                if (existingSeat.TrangThai && !cell.TrangThai && isSeatLocked)
+                {
+                    throw new InvalidOperationException(
+                        $"Không thể chuyển ghế {existingSeat.TenGhe} thành lối đi vì ghế này đang có vé đã đặt hoặc đang được giữ cho suất chưa chiếu.");
+                }
+
+                // Không cho đổi loại ghế (Thường / VIP / Đôi) nếu ghế đang có vé chưa chiếu hoặc đang được khách giữ
+                if (validLoaiGheIds.Contains(cell.LoaiGheId) &&
+                    existingSeat.LoaiGheId != cell.LoaiGheId &&
+                    isSeatLocked)
+                {
+                    throw new InvalidOperationException(
+                        $"Không thể đổi loại ghế {existingSeat.TenGhe} vì ghế này đang có vé đã đặt hoặc đang được giữ cho suất chưa chiếu.");
+                }
+
                 if (validLoaiGheIds.Contains(cell.LoaiGheId))
                 {
                     existingSeat.LoaiGheId = cell.LoaiGheId;
@@ -157,7 +192,13 @@ public class PhongChieuService : IPhongChieuService
                 existingSeat.TrangThai = cell.TrangThai;
             }
 
-            await RenumberSeatsSafelyAsync(room);
+            if (!room.Ghes.Any(g => g.TrangThai))
+            {
+                throw new InvalidOperationException(
+                    "Phòng chiếu phải có ít nhất 1 ghế đang hoạt động (không thể chuyển toàn bộ ghế thành lối đi).");
+            }
+
+            await RenumberSeatsSafelyAsync(room, now);
         });
 
         var reloaded = await _phongChieuRepository.GetByIdWithSeatsAsync(id) ?? room;
@@ -291,9 +332,10 @@ public class PhongChieuService : IPhongChieuService
 
     /// <summary>
     /// Đánh số lại TenGhe liên tục theo từng hàng (bỏ qua ô Lối đi TrangThai = false).
+    /// Chặn đổi mã ghế nếu ghế đang có vé chưa chiếu / đang giữ ghế để không làm sai lệch vé QR của khách.
     /// Dùng cơ chế đổi tên 2 bước (~HangCot -> TenGhe cuối) để không bao giờ vi phạm UQ_Ghe_Phong_Ten.
     /// </summary>
-    private async Task RenumberSeatsSafelyAsync(PhongChieu room)
+    private async Task RenumberSeatsSafelyAsync(PhongChieu room, DateTime now)
     {
         var targetNames = new Dictionary<Ghe, string>();
 
@@ -306,6 +348,20 @@ public class PhongChieuService : IPhongChieuService
                     ? $"{rowGroup.Key}{activeIndex++}"
                     : $"-{rowGroup.Key}{seat.CotGhe}";
                 targetNames[seat] = finalName;
+            }
+        }
+
+        // Bảo vệ tuyệt đối mã ghế trên vé khách đã mua / đang giữ ghế cho các suất chưa kết thúc
+        foreach (var kv in targetNames)
+        {
+            var seat = kv.Key;
+            var newName = kv.Value;
+            if (seat.GheId > 0 &&
+                !string.Equals(seat.TenGhe, newName, StringComparison.OrdinalIgnoreCase) &&
+                HasActiveUpcomingTicketOrHold(seat, now))
+            {
+                throw new InvalidOperationException(
+                    $"Không thể thay đổi lối đi ở hàng {seat.HangGhe} vì sẽ làm đổi mã ghế {seat.TenGhe} (đang có vé đã đặt hoặc đang giữ ghế) thành {newName}.");
             }
         }
 
@@ -328,6 +384,21 @@ public class PhongChieuService : IPhongChieuService
         }
 
         await _phongChieuRepository.SaveChangesAsync();
+    }
+
+    private static bool HasActiveUpcomingTicketOrHold(Ghe seat, DateTime now)
+    {
+        var hasUpcomingTicket = seat.Ves.Any(v =>
+            !string.Equals(v.TrangThai, "Da huy", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(v.TrangThai, "Hoan tien", StringComparison.OrdinalIgnoreCase) &&
+            (v.SuatChieu == null || v.SuatChieu.ThoiGianKetThuc > now));
+
+        if (hasUpcomingTicket)
+        {
+            return true;
+        }
+
+        return seat.GiuGhes.Any(h => h.ThoiGianHetHan > now);
     }
 
     private static int ResolveDefaultRoleId(List<LoaiGhe> loaiGhes, string keyword, int? fallbackId = null)

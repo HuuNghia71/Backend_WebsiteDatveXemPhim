@@ -141,6 +141,10 @@ public class SuatChieuRepository : ISuatChieuRepository
 
     public async Task DeleteAsync(SuatChieu entity)
     {
+        if (entity.GiuGhes.Count > 0)
+        {
+            _context.GiuGhes.RemoveRange(entity.GiuGhes);
+        }
         _context.SuatChieus.Remove(entity);
         await _context.SaveChangesAsync();
     }

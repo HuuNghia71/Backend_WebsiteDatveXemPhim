@@ -91,6 +91,11 @@ public class TheLoaiService : ITheLoaiService
             throw new InvalidOperationException($"Đường dẫn (slug) \"{slug}\" đã được sử dụng.");
         }
 
+        if (entity.TrangThai && !request.TrangThai)
+        {
+            ValidateCanHideGenre(entity);
+        }
+
         entity.TenTheLoai = ten;
         entity.Slug = slug;
         entity.MoTa = string.IsNullOrWhiteSpace(request.MoTa) ? null : request.MoTa.Trim();
@@ -105,9 +110,29 @@ public class TheLoaiService : ITheLoaiService
         var entity = await _theLoaiRepository.GetByIdWithPhimsAsync(id)
             ?? throw new KeyNotFoundException("Không tìm thấy thể loại.");
 
+        if (entity.TrangThai && !trangThai)
+        {
+            ValidateCanHideGenre(entity);
+        }
+
         entity.TrangThai = trangThai;
         await _theLoaiRepository.UpdateAsync(entity);
         return MapToDto(entity);
+    }
+
+    private static void ValidateCanHideGenre(TheLoai entity)
+    {
+        var soleActiveMovies = entity.Phims
+            .Where(p =>
+                !string.Equals(p.TrangThai, "Ngung chieu", StringComparison.OrdinalIgnoreCase) &&
+                !p.TheLoais.Any(other => other.TheLoaiId != entity.TheLoaiId && other.TrangThai))
+            .ToList();
+
+        if (soleActiveMovies.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Không thể ẩn thể loại \"{entity.TenTheLoai}\" vì đây là thể loại hiển thị duy nhất của {soleActiveMovies.Count} phim đang/sắp chiếu (ví dụ: \"{soleActiveMovies[0].TenPhim}\"). Vui lòng gán thêm thể loại khác cho phim trước.");
+        }
     }
 
     public async Task DeleteAsync(int id)

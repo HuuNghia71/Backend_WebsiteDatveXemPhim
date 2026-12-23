@@ -47,8 +47,10 @@ public class PhongChieuRepository : IPhongChieuRepository
                 .ThenInclude(g => g.LoaiGhe)
             .Include(p => p.Ghes)
                 .ThenInclude(g => g.Ves)
+                    .ThenInclude(v => v.SuatChieu)
             .Include(p => p.Ghes)
                 .ThenInclude(g => g.GiuGhes)
+                    .ThenInclude(h => h.SuatChieu)
             .Include(p => p.SuatChieus)
             .FirstOrDefaultAsync(p => p.PhongChieuId == id);
     }

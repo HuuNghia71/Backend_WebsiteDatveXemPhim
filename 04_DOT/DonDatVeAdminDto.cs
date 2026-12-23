@@ -47,8 +47,11 @@ public class AdminDonDatVeItemDto
     public int SuatChieuId { get; set; }
     public string TenPhim { get; set; } = string.Empty;
     public string? Poster { get; set; }
+    public string GioiHanDoTuoi { get; set; } = "P";
     public string TenPhong { get; set; } = string.Empty;
     public DateTime? ThoiGianBatDau { get; set; }
+    public DateTime? ThoiGianKetThuc { get; set; }
+    public string TrangThaiSuatChieu { get; set; } = string.Empty;
 
     public decimal TongTienVe { get; set; }
     public decimal TongTienSanPham { get; set; }
@@ -61,11 +64,21 @@ public class AdminDonDatVeItemDto
     public DateTime? NgayThanhToan { get; set; }
 
     /// <summary>
-    /// Tổng hợp trạng thái vé của đơn: "Con hieu luc" | "Da su dung" | "Da huy" | "Cho thanh toan"
+    /// Tổng hợp trạng thái vé của đơn: "Con hieu luc" | "Da soat mot phan" | "Da su dung" | "Het han" | "Da huy" | "Cho thanh toan"
     /// </summary>
     public string TrangThaiVeTongHop { get; set; } = string.Empty;
+    public int TongSoVe { get; set; }
     public int SoVeConHieuLuc { get; set; }
     public int SoVeDaSuDung { get; set; }
+
+    /// <summary>
+    /// Trạng thái kiểm tra điều kiện soát vé tại thời điểm hiện tại:
+    /// READY | WARN_TOO_EARLY | WARN_LATE | BLOCKED_WRONG_DATE | BLOCKED_EXPIRED | BLOCKED_CANCELLED_SHOWTIME | NOT_APPLICABLE
+    /// </summary>
+    public string TrangThaiSoatVe { get; set; } = "NOT_APPLICABLE";
+    public string? CanhBaoSoatVe { get; set; }
+    public bool CoTheHuyDon { get; set; }
+    public string? LyDoKhongTheHuy { get; set; }
 
     public List<AdminDonDatVeTicketDto> Ves { get; set; } = new();
     public List<AdminDonDatVeConcessionDto> Concessions { get; set; } = new();
@@ -80,4 +93,5 @@ public class AdminDonDatVeListResponseDto
 public class AdminCheckInRequestDto
 {
     public int? VeId { get; set; }
+    public bool ForceOverride { get; set; }
 }

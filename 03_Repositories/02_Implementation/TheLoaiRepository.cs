@@ -40,7 +40,9 @@ public class TheLoaiRepository : ITheLoaiRepository
     public async Task<TheLoai?> GetByIdWithPhimsAsync(int id)
     {
         return await _context.TheLoais
+            .AsSplitQuery()
             .Include(t => t.Phims)
+                .ThenInclude(p => p.TheLoais)
             .FirstOrDefaultAsync(t => t.TheLoaiId == id);
     }
 
