@@ -20,6 +20,18 @@ public class ForgotPasswordRequestDto
     public string Email { get; set; } = string.Empty;
 }
 
+public class GoogleAuthRequestDto
+{
+    public string? AccessToken { get; set; }
+    public string? IdToken { get; set; }
+}
+
+public class GoogleAuthConfigDto
+{
+    public bool Enabled { get; set; }
+    public string ClientId { get; set; } = string.Empty;
+}
+
 public class AuthLoginResponseDto
 {
     public string AccessToken { get; set; } = string.Empty;
@@ -31,4 +43,5 @@ public class AuthLoginResponseDto
     public string? SoDienThoai { get; set; }
     public string Email { get; set; } = string.Empty;
     public string VaiTro { get; set; } = string.Empty;
+    public bool IsNewAccount { get; set; }
 }

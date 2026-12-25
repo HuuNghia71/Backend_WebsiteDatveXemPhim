@@ -340,15 +340,21 @@ public class SanPhamService : ISanPhamService
         return string.Join(" + ", parts);
     }
 
-    private static int CountValidSoldQuantity(ICollection<ChiTietDonHang> orderItems)
+    private static IEnumerable<ChiTietDonHang> PaidOrderItems(ICollection<ChiTietDonHang> orderItems)
     {
-        return orderItems
-            .Where(ct => ct.DonHang == null || (
-                !string.Equals(ct.DonHang.TrangThai, "Da huy", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(ct.DonHang.TrangThai, "Het han", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(ct.DonHang.TrangThai, "Hoan tien", StringComparison.OrdinalIgnoreCase)))
-            .Sum(ct => ct.SoLuong);
+        return orderItems.Where(ct =>
+            ct.DonHang != null &&
+            string.Equals(ct.DonHang.TrangThai, "Da thanh toan", StringComparison.OrdinalIgnoreCase));
     }
+
+    private static int CountValidSoldQuantity(ICollection<ChiTietDonHang> orderItems)
+        => PaidOrderItems(orderItems).Sum(ct => ct.SoLuong);
+
+    private static decimal SumPaidRevenue(ICollection<ChiTietDonHang> orderItems)
+        => PaidOrderItems(orderItems).Sum(ct => ct.ThanhTien);
+
+    private static int CountPaidOrders(ICollection<ChiTietDonHang> orderItems)
+        => PaidOrderItems(orderItems).Select(ct => ct.DonHangId).Distinct().Count();
 
     private static SanPhamDto MapSanPhamToDto(SanPham s)
     {
@@ -363,6 +369,8 @@ public class SanPhamService : ISanPhamService
             SoLuongTon = s.SoLuongTon,
             TrangThai = s.TrangThai,
             SoLuongDaBan = CountValidSoldQuantity(s.ChiTietDonHangs),
+            TongDoanhThu = SumPaidRevenue(s.ChiTietDonHangs),
+            SoDonHang = CountPaidOrders(s.ChiTietDonHangs),
             SoComboSuDung = s.ChiTietCombos.Count
         };
     }
@@ -395,6 +403,8 @@ public class SanPhamService : ISanPhamService
             GiaGoc = giaGoc,
             TrangThai = c.TrangThai,
             SoLuongDaBan = CountValidSoldQuantity(c.ChiTietDonHangs),
+            TongDoanhThu = SumPaidRevenue(c.ChiTietDonHangs),
+            SoDonHang = CountPaidOrders(c.ChiTietDonHangs),
             ChiTietCombos = details
         };
     }

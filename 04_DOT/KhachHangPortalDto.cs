@@ -94,6 +94,13 @@ public class KhachHangPromoItemDto
     public DateTime NgayKetThuc { get; set; }
     public int? SoLuong { get; set; }
     public string MoTaDieuKien { get; set; } = string.Empty;
+    public bool ChiDanhChoThanhVien { get; set; }
+    public string? ThuApDung { get; set; }
+    public string? NhanThuApDung { get; set; }
+    public DateOnly? NgayApDungDacBiet { get; set; }
+    public bool CoTheSaoChep { get; set; } = true;
+    public string? LoaiKhoa { get; set; }
+    public string? LyDoKhoa { get; set; }
 }
 
 public class KhachHangOverviewDto

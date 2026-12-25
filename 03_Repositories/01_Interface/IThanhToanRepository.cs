@@ -4,7 +4,7 @@ namespace Backend_WebsiteDatveXemPhim._03_Repositories._01_Interface;
 
 public interface IThanhToanRepository
 {
-    Task<PreparedPaymentRecord> PreparePendingPaymentAsync(InitPaymentRequestDto request);
+    Task<PreparedPaymentRecord> PreparePendingPaymentAsync(InitPaymentRequestDto request, bool isAuthenticatedCustomer = false);
 
     Task<(BookingReceiptDto Receipt, int SuatChieuId)> FinalizePaymentSuccessAsync(
         int donHangId,

@@ -49,6 +49,34 @@ public class AuthController : ControllerBase
         }
     }
 
+    [HttpGet("google/config")]
+    public IActionResult GetGoogleConfig()
+    {
+        return Ok(_authService.GetGoogleAuthConfig());
+    }
+
+    [HttpPost("google")]
+    public async Task<IActionResult> GoogleAuth([FromBody] GoogleAuthRequestDto request)
+    {
+        try
+        {
+            var result = await _authService.GoogleAuthAsync(request);
+            return Ok(result);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = ex.Message });
+        }
+    }
+
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequestDto request)
     {

@@ -12,7 +12,7 @@ public interface ISanPhamService
     Task<SanPhamDto> UpdateSanPhamTrangThaiAsync(int id, bool trangThai);
     Task DeleteSanPhamAsync(int id);
 
-    // Combo
+    // Combo    
     Task<List<ComboDto>> GetAllCombosAsync(string? search = null, bool? trangThai = null);
     Task<ComboDto?> GetComboByIdAsync(int id);
     Task<ComboDto> CreateComboAsync(CreateUpdateComboDto request);

@@ -8,6 +8,8 @@ public interface IAuthService
     Task<AdminLoginResponseDto?> GetAdminProfileAsync(int taiKhoanId);
     Task<AuthLoginResponseDto> LoginAsync(AuthLoginRequestDto request);
     Task<AuthLoginResponseDto> RegisterCustomerAsync(CustomerRegisterRequestDto request);
+    Task<AuthLoginResponseDto> GoogleAuthAsync(GoogleAuthRequestDto request);
+    GoogleAuthConfigDto GetGoogleAuthConfig();
     Task<AuthLoginResponseDto?> GetUserProfileAsync(int taiKhoanId);
     Task<string> RequestPasswordResetAsync(ForgotPasswordRequestDto request);
 }

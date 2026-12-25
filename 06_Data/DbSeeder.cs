@@ -38,6 +38,45 @@ public static class DbSeeder
                     ALTER TABLE dbo.SanPham WITH CHECK ADD CONSTRAINT CK_SanPham_Loai
                         CHECK (LoaiSanPham IN (N'Bap', N'Nuoc', N'Do an', N'Qua uu dai', N'Khac'));
                 END
+                IF COL_LENGTH('dbo.KhuyenMai', 'ChiDanhChoThanhVien') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.KhuyenMai ADD ChiDanhChoThanhVien BIT NOT NULL CONSTRAINT DF_KhuyenMai_MemberOnly DEFAULT (0);
+                END
+                IF COL_LENGTH('dbo.KhuyenMai', 'ThuApDung') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.KhuyenMai ADD ThuApDung VARCHAR(30) NULL;
+                END
+                IF COL_LENGTH('dbo.KhuyenMai', 'NgayApDungDacBiet') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.KhuyenMai ADD NgayApDungDacBiet DATE NULL;
+                END
+                IF COL_LENGTH('dbo.DanhGia', 'TrangThai') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.DanhGia ADD TrangThai BIT NOT NULL CONSTRAINT DF_DanhGia_TrangThai DEFAULT (1);
+                END
+                IF COL_LENGTH('dbo.DanhGia', 'PhanHoiAdmin') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.DanhGia ADD PhanHoiAdmin NVARCHAR(1000) NULL;
+                END
+                IF COL_LENGTH('dbo.DanhGia', 'NgayPhanHoi') IS NULL
+                BEGIN
+                    ALTER TABLE dbo.DanhGia ADD NgayPhanHoi DATETIME2 NULL;
+                END
+                """);
+
+            // Gán ràng buộc mẫu thông minh cho các mã khuyến mãi phổ biến (nếu chưa cấu hình)
+            await context.Database.ExecuteSqlRawAsync("""
+                UPDATE dbo.KhuyenMai
+                SET ChiDanhChoThanhVien = 1
+                WHERE ChiDanhChoThanhVien = 0
+                  AND (MaKhuyenMai IN ('AURA15', 'CHAOBANMOI', 'VIP20')
+                       OR TenKhuyenMai LIKE N'%thành viên%'
+                       OR TenKhuyenMai LIKE N'%Đặc quyền%');
+
+                UPDATE dbo.KhuyenMai
+                SET ThuApDung = '6,0'
+                WHERE ThuApDung IS NULL
+                  AND (MaKhuyenMai LIKE '%CUOITUAN%' OR TenKhuyenMai LIKE N'%cuối tuần%');
                 """);
 
             var adminRole = await context.VaiTros

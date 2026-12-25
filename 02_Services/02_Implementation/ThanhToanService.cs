@@ -18,7 +18,9 @@ public class ThanhToanService : IThanhToanService
         _momoGateway = momoGateway;
     }
 
-    public async Task<InitPaymentResponseDto> InitPaymentAsync(InitPaymentRequestDto request)
+    public async Task<InitPaymentResponseDto> InitPaymentAsync(
+        InitPaymentRequestDto request,
+        bool isAuthenticatedCustomer = false)
     {
         if (request.DonHangId <= 0)
         {
@@ -48,7 +50,7 @@ public class ThanhToanService : IThanhToanService
         request.SoDienThoaiNguoiNhan = phone;
         request.EmailNguoiNhan = email;
 
-        var prepared = await _thanhToanRepository.PreparePendingPaymentAsync(request);
+        var prepared = await _thanhToanRepository.PreparePendingPaymentAsync(request, isAuthenticatedCustomer);
 
         var response = new InitPaymentResponseDto
         {
@@ -58,6 +60,8 @@ public class ThanhToanService : IThanhToanService
             PhuongThuc = prepared.PhuongThuc,
             TongTienVe = prepared.TongTienVe,
             TongTienSanPham = prepared.TongTienSanPham,
+            TienGiam = prepared.TienGiam,
+            MaKhuyenMai = prepared.MaKhuyenMai,
             TongThanhToan = prepared.TongThanhToan,
             SoGiayConLai = prepared.SoGiayConLai,
             Mode = "embedded_gateway"

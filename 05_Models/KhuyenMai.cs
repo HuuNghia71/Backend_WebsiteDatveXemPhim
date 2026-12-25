@@ -27,5 +27,11 @@ public partial class KhuyenMai
 
     public bool TrangThai { get; set; }
 
+    public bool ChiDanhChoThanhVien { get; set; }
+
+    public string? ThuApDung { get; set; }
+
+    public DateOnly? NgayApDungDacBiet { get; set; }
+
     public virtual ICollection<DonHang> DonHangs { get; set; } = new List<DonHang>();
 }

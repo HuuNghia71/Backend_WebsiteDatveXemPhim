@@ -58,6 +58,9 @@ builder.Services.AddScoped<IDonDatVeAdminRepository, DonDatVeAdminRepository>();
 builder.Services.AddScoped<IKhachHangPortalRepository, KhachHangPortalRepository>();
 builder.Services.AddScoped<IThanhToanAdminRepository, ThanhToanAdminRepository>();
 builder.Services.AddScoped<IKhuyenMaiAdminRepository, KhuyenMaiAdminRepository>();
+builder.Services.AddScoped<IKhachHangAdminRepository, KhachHangAdminRepository>();
+builder.Services.AddScoped<IDanhGiaAdminRepository, DanhGiaAdminRepository>();
+builder.Services.AddScoped<IThongKeAdminRepository, ThongKeAdminRepository>();
 
 // ================= Service =================
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -72,9 +75,16 @@ builder.Services.AddScoped<IDonDatVeAdminService, DonDatVeAdminService>();
 builder.Services.AddScoped<IKhachHangPortalService, KhachHangPortalService>();
 builder.Services.AddScoped<IThanhToanAdminService, ThanhToanAdminService>();
 builder.Services.AddScoped<IKhuyenMaiAdminService, KhuyenMaiAdminService>();
+builder.Services.AddScoped<IKhachHangAdminService, KhachHangAdminService>();
+builder.Services.AddScoped<IDanhGiaAdminService, DanhGiaAdminService>();
+builder.Services.AddScoped<IThongKeAdminService, ThongKeAdminService>();
 builder.Services.AddHttpClient<MoMoGatewayService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(12);
+});
+builder.Services.AddHttpClient<GoogleTokenVerifierService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
 });
 
 // ================= Controller, SignalR & Swagger =================

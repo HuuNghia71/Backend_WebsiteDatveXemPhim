@@ -7,4 +7,6 @@ public class PhimDanhGiaDto
     public int SoSao { get; set; }
     public string? NoiDung { get; set; }
     public DateTime NgayDanhGia { get; set; }
+    public string? PhanHoiAdmin { get; set; }
+    public DateTime? NgayPhanHoi { get; set; }
 }

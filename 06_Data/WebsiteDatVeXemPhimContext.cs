@@ -137,6 +137,8 @@ public partial class WebsiteDatVeXemPhimContext : DbContext
             entity.Property(e => e.NgayDanhGia).HasDefaultValueSql("(sysdatetime())");
             entity.Property(e => e.NoiDung).HasMaxLength(1000);
             entity.Property(e => e.PhimId).HasColumnName("PhimID");
+            entity.Property(e => e.TrangThai).HasDefaultValue(true);
+            entity.Property(e => e.PhanHoiAdmin).HasMaxLength(1000);
 
             entity.HasOne(d => d.KhachHang).WithMany(p => p.DanhGia)
                 .HasForeignKey(d => d.KhachHangId)
@@ -295,6 +297,10 @@ public partial class WebsiteDatVeXemPhimContext : DbContext
                 .IsUnicode(false);
             entity.Property(e => e.TenKhuyenMai).HasMaxLength(150);
             entity.Property(e => e.TrangThai).HasDefaultValue(true);
+            entity.Property(e => e.ChiDanhChoThanhVien).HasDefaultValue(false);
+            entity.Property(e => e.ThuApDung)
+                .HasMaxLength(30)
+                .IsUnicode(false);
         });
 
         modelBuilder.Entity<LoaiGhe>(entity =>

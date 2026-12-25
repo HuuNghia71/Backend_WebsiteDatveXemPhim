@@ -29,7 +29,8 @@ public class ThanhToanController : ControllerBase
     {
         try
         {
-            var result = await _thanhToanService.InitPaymentAsync(request);
+            var isCustomer = User?.Identity?.IsAuthenticated == true && User.IsInRole("Customer");
+            var result = await _thanhToanService.InitPaymentAsync(request, isCustomer);
             return Ok(result);
         }
         catch (KeyNotFoundException ex)

@@ -13,6 +13,8 @@ public class SanPhamDto
     public int SoLuongTon { get; set; }
     public bool TrangThai { get; set; }
     public int SoLuongDaBan { get; set; }
+    public decimal TongDoanhThu { get; set; }
+    public int SoDonHang { get; set; }
     public int SoComboSuDung { get; set; }
 }
 
@@ -65,6 +67,8 @@ public class ComboDto
     public decimal GiaGoc { get; set; }
     public bool TrangThai { get; set; }
     public int SoLuongDaBan { get; set; }
+    public decimal TongDoanhThu { get; set; }
+    public int SoDonHang { get; set; }
     public List<ComboThanhPhanDto> ChiTietCombos { get; set; } = new();
 }
 

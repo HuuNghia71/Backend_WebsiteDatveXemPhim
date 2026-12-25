@@ -15,6 +15,7 @@ public class InitPaymentRequestDto
     public string EmailNguoiNhan { get; set; } = string.Empty;
     public string PhuongThuc { get; set; } = "momo"; // "momo" | "zalopay" | "atm" | "card"
     public bool UseMoMoSandbox { get; set; } = true;
+    public string? MaKhuyenMai { get; set; }
     public List<CheckoutConcessionItemDto> Concessions { get; set; } = new();
 }
 
@@ -26,6 +27,8 @@ public class InitPaymentResponseDto
     public string PhuongThuc { get; set; } = string.Empty;
     public decimal TongTienVe { get; set; }
     public decimal TongTienSanPham { get; set; }
+    public decimal TienGiam { get; set; }
+    public string? MaKhuyenMai { get; set; }
     public decimal TongThanhToan { get; set; }
     public int SoGiayConLai { get; set; }
 
@@ -135,6 +138,8 @@ public class PreparedPaymentRecord
     public string PhuongThuc { get; set; } = string.Empty;
     public decimal TongTienVe { get; set; }
     public decimal TongTienSanPham { get; set; }
+    public decimal TienGiam { get; set; }
+    public string? MaKhuyenMai { get; set; }
     public decimal TongThanhToan { get; set; }
     public int SoGiayConLai { get; set; }
     public string TenPhim { get; set; } = string.Empty;

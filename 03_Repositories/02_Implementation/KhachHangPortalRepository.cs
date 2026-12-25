@@ -89,10 +89,13 @@ public class KhachHangPortalRepository : IKhachHangPortalRepository
             .ToListAsync();
 
         var mappedPromos = activePromos
-            .Select(MapPromo)
+            .Select(km => MapPromo(km, now))
+            .OrderBy(p => p.CoTheSaoChep ? 0 : 1)
+            .ThenBy(p => p.NgayKetThuc)
             .ToList();
 
-        var profile = BuildProfileDto(taiKhoan, khachHang, mappedOrders, mappedPromos.Count);
+        var copyableCount = mappedPromos.Count(p => p.CoTheSaoChep);
+        var profile = BuildProfileDto(taiKhoan, khachHang, mappedOrders, copyableCount);
 
         return new KhachHangOverviewDto
         {
@@ -542,7 +545,7 @@ public class KhachHangPortalRepository : IKhachHangPortalRepository
         };
     }
 
-    private static KhachHangPromoItemDto MapPromo(KhuyenMai km)
+    private static KhachHangPromoItemDto MapPromo(KhuyenMai km, DateTime now)
     {
         var isPercent = string.Equals(km.LoaiGiamGia, "PERCENT", StringComparison.OrdinalIgnoreCase) ||
                         km.LoaiGiamGia.Contains("phan", StringComparison.OrdinalIgnoreCase) ||
@@ -563,20 +566,95 @@ public class KhachHangPortalRepository : IKhachHangPortalRepository
             condParts.Add($"Giảm tối đa {km.GiamToiDa.Value:N0}đ");
         }
 
+        var today = DateOnly.FromDateTime(now);
+        var todayDow = (int)now.DayOfWeek;
+        var allowedDays = ParseWeekdays(km.ThuApDung);
+        var weekdayLabel = FormatWeekdayList(allowedDays);
+
+        // Thành viên trong /tai-khoan đã đăng nhập nên các mã ChiDanhChoThanhVien được mở khóa;
+        // vẫn kiểm tra chặt ngày mở, ngày đặc biệt và thứ trong tuần.
+        var canCopy = true;
+        string? lockType = null;
+        string? lockReason = null;
+
+        if (km.NgayBatDau > now)
+        {
+            canCopy = false;
+            lockType = "UPCOMING";
+            lockReason = $"Mã sẽ mở sao chép từ ngày {km.NgayBatDau:dd/MM/yyyy}.";
+        }
+        else if (km.NgayApDungDacBiet.HasValue && km.NgayApDungDacBiet.Value != today)
+        {
+            canCopy = false;
+            lockType = "SPECIAL_DATE";
+            lockReason = $"Mã ngày đặc biệt — chỉ được sao chép vào đúng ngày {km.NgayApDungDacBiet.Value:dd/MM/yyyy}.";
+        }
+        else if (allowedDays.Count > 0 && !allowedDays.Contains(todayDow))
+        {
+            canCopy = false;
+            lockType = "WEEKDAY";
+            lockReason = $"Hôm nay là {FormatSingleWeekday(todayDow)} — mã chỉ cho phép sao chép vào {weekdayLabel}.";
+        }
+
+        var displayCode = canCopy ? km.MaKhuyenMai : MaskPromoCode(km.MaKhuyenMai);
+
         return new KhachHangPromoItemDto
         {
             KhuyenMaiId = km.KhuyenMaiId,
-            MaKhuyenMai = km.MaKhuyenMai,
+            MaKhuyenMai = displayCode,
             TenKhuyenMai = km.TenKhuyenMai,
-            LoaiGiamGia = km.LoaiGiamGia,
+            LoaiGiamGia = isPercent ? "PERCENT" : "FIXED",
             GiaTriGiam = km.GiaTriGiam,
             DonHangToiThieu = km.DonHangToiThieu,
             GiamToiDa = km.GiamToiDa,
             NgayBatDau = km.NgayBatDau,
             NgayKetThuc = km.NgayKetThuc,
             SoLuong = km.SoLuong,
-            MoTaDieuKien = string.Join(" • ", condParts)
+            MoTaDieuKien = string.Join(" • ", condParts),
+            ChiDanhChoThanhVien = km.ChiDanhChoThanhVien,
+            ThuApDung = km.ThuApDung,
+            NhanThuApDung = weekdayLabel,
+            NgayApDungDacBiet = km.NgayApDungDacBiet,
+            CoTheSaoChep = canCopy,
+            LoaiKhoa = lockType,
+            LyDoKhoa = lockReason
         };
+    }
+
+    private static List<int> ParseWeekdays(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return new List<int>();
+        return raw
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => int.TryParse(s, out var d) ? d : -1)
+            .Where(d => d >= 0 && d <= 6)
+            .Distinct()
+            .OrderBy(d => d == 0 ? 7 : d)
+            .ToList();
+    }
+
+    private static string FormatSingleWeekday(int dow) => dow switch
+    {
+        0 => "Chủ Nhật",
+        1 => "Thứ 2",
+        2 => "Thứ 3",
+        3 => "Thứ 4",
+        4 => "Thứ 5",
+        5 => "Thứ 6",
+        6 => "Thứ 7",
+        _ => ""
+    };
+
+    private static string? FormatWeekdayList(List<int> days)
+    {
+        if (days.Count == 0 || days.Count >= 7) return null;
+        return string.Join(", ", days.Select(FormatSingleWeekday));
+    }
+
+    private static string MaskPromoCode(string code)
+    {
+        if (string.IsNullOrEmpty(code) || code.Length <= 3) return "••••";
+        return $"{code[..2]}{new string('•', Math.Min(5, Math.Max(3, code.Length - 3)))}{code[^1]}";
     }
 
     private static bool IsShowtimeCancelled(string? trangThai)

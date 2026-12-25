@@ -17,7 +17,9 @@ public class ThanhToanRepository : IThanhToanRepository
         _context = context;
     }
 
-    public async Task<PreparedPaymentRecord> PreparePendingPaymentAsync(InitPaymentRequestDto request)
+    public async Task<PreparedPaymentRecord> PreparePendingPaymentAsync(
+        InitPaymentRequestDto request,
+        bool isAuthenticatedCustomer = false)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
@@ -154,7 +156,82 @@ public class ThanhToanRepository : IThanhToanRepository
 
             donHang.TongTienVe = totalTickets;
             donHang.TongTienSanPham = totalConcessions;
-            donHang.TongThanhToan = Math.Max(0m, totalTickets + totalConcessions - donHang.TienGiam);
+
+            // 3b. Kiểm tra & áp dụng Mã khuyến mãi chuẩn từ DB (chống sửa giá phía client)
+            var subtotalBeforeDiscount = totalTickets + totalConcessions;
+            decimal discountAmount = 0m;
+            int? appliedPromoId = null;
+            string? appliedPromoCode = null;
+
+            var promoCodeRaw = (request.MaKhuyenMai ?? string.Empty).Trim().ToUpperInvariant();
+            if (!string.IsNullOrWhiteSpace(promoCodeRaw))
+            {
+                var promo = await _context.KhuyenMais
+                    .FirstOrDefaultAsync(km => km.MaKhuyenMai.ToUpper() == promoCodeRaw)
+                    ?? throw new InvalidOperationException($"Mã giảm giá '{promoCodeRaw}' không tồn tại.");
+
+                if (!promo.TrangThai)
+                    throw new InvalidOperationException($"Mã '{promo.MaKhuyenMai}' hiện đang tạm ngưng.");
+                if (now < promo.NgayBatDau)
+                    throw new InvalidOperationException($"Mã '{promo.MaKhuyenMai}' chưa đến ngày bắt đầu ({promo.NgayBatDau:dd/MM/yyyy}).");
+                if (now > promo.NgayKetThuc)
+                    throw new InvalidOperationException($"Mã '{promo.MaKhuyenMai}' đã hết hạn sử dụng.");
+                if (promo.SoLuong.HasValue && promo.SoLuong.Value <= 0)
+                    throw new InvalidOperationException($"Mã '{promo.MaKhuyenMai}' đã hết lượt sử dụng.");
+                if (promo.ChiDanhChoThanhVien && !isAuthenticatedCustomer)
+                    throw new InvalidOperationException($"Mã '{promo.MaKhuyenMai}' chỉ dành riêng cho thành viên đã đăng nhập.");
+
+                var today = DateOnly.FromDateTime(now);
+                if (promo.NgayApDungDacBiet.HasValue && promo.NgayApDungDacBiet.Value != today)
+                    throw new InvalidOperationException($"Mã '{promo.MaKhuyenMai}' chỉ áp dụng đúng ngày {promo.NgayApDungDacBiet.Value:dd/MM/yyyy}.");
+
+                if (!string.IsNullOrWhiteSpace(promo.ThuApDung))
+                {
+                    var allowed = promo.ThuApDung
+                        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Select(s => int.TryParse(s, out var d) ? d : -1)
+                        .Where(d => d >= 0 && d <= 6)
+                        .ToHashSet();
+                    if (allowed.Count > 0 && !allowed.Contains((int)now.DayOfWeek))
+                    {
+                        throw new InvalidOperationException($"Mã '{promo.MaKhuyenMai}' không áp dụng vào ngày hôm nay.");
+                    }
+                }
+
+                if (subtotalBeforeDiscount < promo.DonHangToiThieu)
+                {
+                    throw new InvalidOperationException(
+                        $"Mã '{promo.MaKhuyenMai}' yêu cầu đơn tối thiểu {promo.DonHangToiThieu:N0}đ.");
+                }
+
+                var isPercent = string.Equals(promo.LoaiGiamGia, "PERCENT", StringComparison.OrdinalIgnoreCase) ||
+                                promo.LoaiGiamGia.Contains("phan", StringComparison.OrdinalIgnoreCase) ||
+                                promo.LoaiGiamGia.Contains("%", StringComparison.OrdinalIgnoreCase);
+
+                if (isPercent)
+                {
+                    discountAmount = Math.Round(
+                        subtotalBeforeDiscount * Math.Min(promo.GiaTriGiam, 100m) / 100m,
+                        0,
+                        MidpointRounding.AwayFromZero);
+                    if (promo.GiamToiDa.HasValue && promo.GiamToiDa.Value > 0 && discountAmount > promo.GiamToiDa.Value)
+                    {
+                        discountAmount = promo.GiamToiDa.Value;
+                    }
+                }
+                else
+                {
+                    discountAmount = promo.GiaTriGiam;
+                }
+
+                discountAmount = Math.Min(discountAmount, subtotalBeforeDiscount);
+                appliedPromoId = promo.KhuyenMaiId;
+                appliedPromoCode = promo.MaKhuyenMai;
+            }
+
+            donHang.KhuyenMaiId = appliedPromoId;
+            donHang.TienGiam = discountAmount;
+            donHang.TongThanhToan = Math.Max(0m, subtotalBeforeDiscount - discountAmount);
 
             // 4. Tạo bản ghi ThanhToan trạng thái "Cho thanh toan" với MaGiaoDich duy nhất
             var normalizedMethod = NormalizePaymentMethodLabel(request.PhuongThuc);
@@ -184,6 +261,8 @@ public class ThanhToanRepository : IThanhToanRepository
                 PhuongThuc = normalizedMethod,
                 TongTienVe = donHang.TongTienVe,
                 TongTienSanPham = donHang.TongTienSanPham,
+                TienGiam = donHang.TienGiam,
+                MaKhuyenMai = appliedPromoCode,
                 TongThanhToan = donHang.TongThanhToan,
                 SoGiayConLai = remainingSeconds,
                 TenPhim = suatChieu.Phim?.TenPhim ?? "Vé xem phim Aura Cinema"
@@ -234,6 +313,7 @@ public class ThanhToanRepository : IThanhToanRepository
                         .ThenInclude(c => c!.ChiTietCombos)
                             .ThenInclude(ctc => ctc.SanPham)
                 .Include(d => d.ThanhToans)
+                .Include(d => d.KhuyenMai)
                 .FirstOrDefaultAsync(d => d.DonHangId == donHangId)
                 ?? throw new KeyNotFoundException("Không tìm thấy đơn hàng.");
 
@@ -357,6 +437,12 @@ public class ThanhToanRepository : IThanhToanRepository
                         }
                     }
                 }
+            }
+
+            // 2b. Trừ 1 lượt sử dụng mã khuyến mãi (nếu có giới hạn số lượng)
+            if (donHang.KhuyenMai != null && donHang.KhuyenMai.SoLuong.HasValue)
+            {
+                donHang.KhuyenMai.SoLuong = Math.Max(0, donHang.KhuyenMai.SoLuong.Value - 1);
             }
 
             // 3. Xóa các bản ghi GiuGhe (vì đã chuyển thành Ve thật)

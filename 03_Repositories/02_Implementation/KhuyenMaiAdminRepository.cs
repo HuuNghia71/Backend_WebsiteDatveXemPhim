@@ -101,7 +101,10 @@ public class KhuyenMaiAdminRepository : IKhuyenMaiAdminRepository
             NgayBatDau = normalized.NgayBatDau,
             NgayKetThuc = normalized.NgayKetThuc,
             SoLuong = normalized.SoLuong,
-            TrangThai = normalized.TrangThai
+            TrangThai = normalized.TrangThai,
+            ChiDanhChoThanhVien = normalized.ChiDanhChoThanhVien,
+            ThuApDung = normalized.ThuApDung,
+            NgayApDungDacBiet = normalized.NgayApDungDacBiet
         };
 
         _context.KhuyenMais.Add(entity);
@@ -159,6 +162,9 @@ public class KhuyenMaiAdminRepository : IKhuyenMaiAdminRepository
         entity.NgayKetThuc = normalized.NgayKetThuc;
         entity.SoLuong = normalized.SoLuong;
         entity.TrangThai = normalized.TrangThai;
+        entity.ChiDanhChoThanhVien = normalized.ChiDanhChoThanhVien;
+        entity.ThuApDung = normalized.ThuApDung;
+        entity.NgayApDungDacBiet = normalized.NgayApDungDacBiet;
 
         await _context.SaveChangesAsync();
 
@@ -309,6 +315,33 @@ public class KhuyenMaiAdminRepository : IKhuyenMaiAdminRepository
             }
         }
 
+        string? normalizedDays = null;
+        if (!string.IsNullOrWhiteSpace(input.ThuApDung))
+        {
+            var validDays = input.ThuApDung
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => int.TryParse(s, out var d) ? d : -1)
+                .Where(d => d >= 0 && d <= 6)
+                .Distinct()
+                .OrderBy(d => d == 0 ? 7 : d)
+                .ToList();
+
+            if (validDays.Count > 0 && validDays.Count < 7)
+            {
+                normalizedDays = string.Join(",", validDays);
+            }
+        }
+
+        if (input.NgayApDungDacBiet.HasValue)
+        {
+            var spDate = input.NgayApDungDacBiet.Value;
+            if (spDate < DateOnly.FromDateTime(input.NgayBatDau) || spDate > DateOnly.FromDateTime(input.NgayKetThuc))
+            {
+                throw new ArgumentException(
+                    "Ngày áp dụng đặc biệt phải nằm trong khoảng từ Ngày bắt đầu đến Ngày kết thúc.");
+            }
+        }
+
         return new CreateUpdateKhuyenMaiDto
         {
             MaKhuyenMai = code,
@@ -320,7 +353,10 @@ public class KhuyenMaiAdminRepository : IKhuyenMaiAdminRepository
             NgayBatDau = input.NgayBatDau,
             NgayKetThuc = input.NgayKetThuc,
             SoLuong = quantity,
-            TrangThai = input.TrangThai
+            TrangThai = input.TrangThai,
+            ChiDanhChoThanhVien = input.ChiDanhChoThanhVien,
+            ThuApDung = normalizedDays,
+            NgayApDungDacBiet = input.NgayApDungDacBiet
         };
     }
 
@@ -342,6 +378,9 @@ public class KhuyenMaiAdminRepository : IKhuyenMaiAdminRepository
             NgayKetThuc = km.NgayKetThuc,
             SoLuong = km.SoLuong,
             TrangThai = km.TrangThai,
+            ChiDanhChoThanhVien = km.ChiDanhChoThanhVien,
+            ThuApDung = km.ThuApDung,
+            NgayApDungDacBiet = km.NgayApDungDacBiet,
             TrangThaiHienThi = statusCode,
             NhanTrangThai = statusLabel,
             SoLuotDaDung = stats?.SoLuotDaDung ?? 0,

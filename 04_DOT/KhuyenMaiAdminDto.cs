@@ -30,6 +30,9 @@ public class KhuyenMaiAdminItemDto
     public DateTime NgayKetThuc { get; set; }
     public int? SoLuong { get; set; }
     public bool TrangThai { get; set; }
+    public bool ChiDanhChoThanhVien { get; set; }
+    public string? ThuApDung { get; set; } // VD: "6,0" (Thứ 7, Chủ Nhật) | null = mọi ngày
+    public DateOnly? NgayApDungDacBiet { get; set; }
 
     // Trạng thái thực tế tại thời điểm hiện tại
     // DangHoatDong | SapDienRa | HetHan | HetLuot | TamNgung
@@ -56,6 +59,9 @@ public class CreateUpdateKhuyenMaiDto
     public DateTime NgayKetThuc { get; set; }
     public int? SoLuong { get; set; }
     public bool TrangThai { get; set; } = true;
+    public bool ChiDanhChoThanhVien { get; set; } = false;
+    public string? ThuApDung { get; set; }
+    public DateOnly? NgayApDungDacBiet { get; set; }
 }
 
 public class ToggleKhuyenMaiStatusDto

@@ -164,7 +164,9 @@ public class PhimService : IPhimService
             TenKhachHang = r.KhachHang?.HoTen ?? "Khách hàng",
             SoSao = r.SoSao,
             NoiDung = r.NoiDung,
-            NgayDanhGia = r.NgayDanhGia
+            NgayDanhGia = r.NgayDanhGia,
+            PhanHoiAdmin = r.PhanHoiAdmin,
+            NgayPhanHoi = r.NgayPhanHoi
         }).ToList();
     }
 
@@ -476,9 +478,10 @@ public class PhimService : IPhimService
 
     private static PhimDto MapToDto(Phim entity)
     {
-        var reviewCount = entity.DanhGia.Count;
+        var visibleReviews = entity.DanhGia.Where(d => d.TrangThai).ToList();
+        var reviewCount = visibleReviews.Count;
         var avgRating = reviewCount > 0
-            ? Math.Round(entity.DanhGia.Average(d => d.SoSao), 1)
+            ? Math.Round(visibleReviews.Average(d => d.SoSao), 1)
             : 0;
         var soldTickets = entity.SuatChieus.Sum(s =>
             s.Ves.Count(v =>

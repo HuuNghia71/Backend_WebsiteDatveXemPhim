@@ -116,7 +116,7 @@ public class PhimRepository : IPhimRepository
     {
         return await _context.DanhGia
             .Include(d => d.KhachHang)
-            .Where(d => d.PhimId == phimId)
+            .Where(d => d.PhimId == phimId && d.TrangThai)
             .OrderByDescending(d => d.NgayDanhGia)
             .ToListAsync();
     }

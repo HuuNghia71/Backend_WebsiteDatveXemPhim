@@ -17,6 +17,12 @@ public partial class DanhGium
 
     public DateTime NgayDanhGia { get; set; }
 
+    public bool TrangThai { get; set; } = true;
+
+    public string? PhanHoiAdmin { get; set; }
+
+    public DateTime? NgayPhanHoi { get; set; }
+
     public virtual KhachHang KhachHang { get; set; } = null!;
 
     public virtual Phim Phim { get; set; } = null!;
